@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Cuerpo de luz</title>
+<title>Meditación personalizada · Cuerpo de luz</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
@@ -68,6 +68,9 @@
   #panel input[type=range]{
     width:100%;margin:0;height:28px;accent-color:#9bb6ff;background:transparent;
   }
+  .opts button:disabled{opacity:.38;cursor:default;border-style:dashed}
+  .opts button.sw{width:28px;height:28px;padding:0;border-radius:50%;opacity:.9}
+  .opts button.sw[aria-pressed="true"]{border:2px solid #fff;opacity:1}
   .val{float:right;opacity:.5;font-size:10px;letter-spacing:.06em;text-transform:none}
 </style>
 </head>
@@ -81,13 +84,40 @@
   </svg>
 </button>
 <div id="panel" hidden>
-  <label>Estado</label>
+  <label>Tipo de meditación</label>
+  <div class="opts" id="opt-med">
+    <button type="button" data-med="personalizada" aria-pressed="true">Meditación personalizada</button>
+    <button type="button" data-med="otra" disabled>Otra meditación · próximamente</button>
+  </div>
+  <label>Espacio</label>
+  <div class="opts" id="opt-scene">
+    <button type="button" data-scene="negro" aria-pressed="true">Negro</button>
+    <button type="button" data-scene="universo">Universo</button>
+    <button type="button" data-scene="blanco">Blanco infinito</button>
+    <button type="button" data-scene="tonos">Tonos suaves</button>
+  </div>
+  <label>Energía</label>
   <div class="opts" id="opt-mode">
-    <button type="button" data-mode="auto" aria-pressed="true">Automático</button>
     <button type="button" data-mode="0">Calma azul</button>
     <button type="button" data-mode="1">Fusión violeta</button>
     <button type="button" data-mode="2">Disolución</button>
     <button type="button" data-mode="3">Luz blanca</button>
+    <button type="button" data-mode="auto">Automático (rota)</button>
+  </div>
+  <label>Color de la energía</label>
+  <div class="opts" id="opt-color">
+    <button type="button" class="sw" data-color="estilo" aria-pressed="true" aria-label="Del estilo" title="Del estilo" style="background:linear-gradient(135deg,#22d3ff,#9a4dff,#ff7ab8)"></button>
+    <button type="button" class="sw" data-color="azul" aria-label="Azul" title="Azul" style="background:#22d3ff"></button>
+    <button type="button" class="sw" data-color="violeta" aria-label="Violeta" title="Violeta" style="background:#9a4dff"></button>
+    <button type="button" class="sw" data-color="rosa" aria-label="Rosa" title="Rosa" style="background:#ff4fb0"></button>
+    <button type="button" class="sw" data-color="dorado" aria-label="Dorado" title="Dorado" style="background:#ffb62e"></button>
+    <button type="button" class="sw" data-color="agua" aria-label="Verde agua" title="Verde agua" style="background:#2de2c0"></button>
+    <button type="button" class="sw" data-color="blanco" aria-label="Blanco" title="Blanco" style="background:#fff"></button>
+  </div>
+  <label>Tronco</label>
+  <div class="opts" id="opt-trunk">
+    <button type="button" data-trunk="on" aria-pressed="true">Energía sólida</button>
+    <button type="button" data-trunk="off">Solo partículas</button>
   </div>
   <label>Velocidad</label>
   <div class="opts" id="opt-speed">
