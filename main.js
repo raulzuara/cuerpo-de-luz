@@ -1,6 +1,7 @@
 // Cuerpo de luz · prototipo WebXR (una persona) · three.js r170
 // Sin build: se sirve tal cual. Pensado para el navegador de Meta Quest 1/2/3.
 import * as THREE from 'three';
+import GUION from './guion-visual.js';
 
 const params = new URLSearchParams(location.search);
 
@@ -16,7 +17,11 @@ try {
   if (raw && typeof raw === 'object') { Object.assign(prefs, raw); if (raw.ver !== 2 && prefs.mode === 'auto') prefs.mode = '0'; }  // nada rota solo por defecto
 } catch (e) {}
 prefs.ver = 2;
-prefs.meditation = 'personalizada';
+prefs.meditation = prefs.meditation === 'guiada' ? 'guiada' : 'personalizada';
+if (params.get('med') === 'guiada' || params.get('med') === 'personalizada') prefs.meditation = params.get('med');
+let gOn = prefs.meditation === 'guiada';           // meditación guiada seleccionada
+let gw = gOn ? 1 : 0, gPw = gOn ? 0 : 1;            // pesos visuales guiada / personalizada (se suavizan)
+let gHm = 1, gCm = 1, gDm = 1;                      // multiplicadores guiados de manos, núcleo y polvo
 if (!SCENES.includes(prefs.scene)) prefs.scene = 'negro';
 if (!COLOR_IDS.includes(prefs.color)) prefs.color = 'estilo';
 prefs.trunk = prefs.trunk !== false && prefs.trunk !== 'off' && prefs.trunk !== 0;
@@ -73,15 +78,17 @@ const PALETTES = {
   agua:    [C(0x2de2c0), C(0x1fb8a8), C(0x8ff7e0)],
   blanco:  [C(0xffffff), C(0xcfe6ff), C(0xffe3fb)],
 };
-function targetPal() { return (prefs.color !== 'estilo' && PALETTES[prefs.color]) || STATES[stateIdx].pal; }
+const gPal = [C(0xcfdcff), C(0x9db6ff), C(0xffffff)];   // paleta objetivo de la guiada (la mueve el guion)
+const GT = { mirrorDist: 1.5, spread: 1, handRate: 1, coreScale: 1, white: 0, dissolve: 0, dust: 1, alpha: 1, lag: 1 };
+function targetPal() { if (gOn) return gPal; return (prefs.color !== 'estilo' && PALETTES[prefs.color]) || STATES[stateIdx].pal; }
 function snapParams() {
-  const s = STATES[stateIdx], pal = targetPal();
+  const s = gOn ? GT : STATES[stateIdx], pal = targetPal();
   for (const k of NUM_KEYS) cur[k] = s[k];
   cur.c0.copy(pal[0]); cur.c1.copy(pal[1]); cur.c2.copy(pal[2]);
 }
 function stepParams(dt) {
-  const s = STATES[stateIdx], pal = targetPal();
-  const k = 1 - Math.exp(-dt / 2.0);
+  const s = gOn ? GT : STATES[stateIdx], pal = targetPal();
+  const k = 1 - Math.exp(-dt / (gOn ? 0.4 : 2.0));
   for (const key of NUM_KEYS) cur[key] += (s[key] - cur[key]) * k;
   cur.c0.lerp(pal[0], k); cur.c1.lerp(pal[1], k); cur.c2.lerp(pal[2], k);
 }
@@ -390,10 +397,10 @@ void main(){
   c = c / (vec3(1.0) + c * uSoft);
   gl_FragColor = vec4(c, 1.0);
 }`;
-function makeTorsoMat(tint) {
+function makeTorsoMat(tint, frag = TORSO_FRAG) {
   const m = new THREE.ShaderMaterial({
     uniforms: { ...shared, uAlpha: { value: 0.4 }, uTint: { value: new THREE.Color(tint[0], tint[1], tint[2]) } },
-    vertexShader: TORSO_VERT, fragmentShader: TORSO_FRAG,
+    vertexShader: TORSO_VERT, fragmentShader: frag,
     transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
   });
@@ -414,15 +421,15 @@ for (const o of [torso, torsoM]) { o.frustumCulled = false; o.renderOrder = 1; s
 torsoM.matrixAutoUpdate = false;
 const _tm = new THREE.Matrix4();
 function updateTorso(ex, pf, br) {
-  torso.visible = torsoM.visible = prefs.trunk;
-  if (!prefs.trunk) return;
+  torso.visible = torsoM.visible = prefs.trunk && gPw > 0.01;
+  if (!prefs.trunk || gPw <= 0.01) return;
   const sc = cur.spread * (1 + 1.2 * ex);
   torso.position.set(head.x, head.y, head.z);
   torso.rotation.y = bodyYaw;
   torso.scale.set(sc, 1, 0.62 * sc);
   torso.updateMatrix(); torso.matrixWorld.copy(torso.matrix);
   torsoM.userData.src = torso.matrix;
-  const al = 0.42 * cur.alpha * br * pf * (1 - 0.85 * ex);
+  const al = 0.42 * cur.alpha * br * pf * (1 - 0.85 * ex) * gPw;
   torsoMat.uniforms.uAlpha.value = al; torsoMatM.uniforms.uAlpha.value = al;
 }
 
@@ -442,6 +449,11 @@ function switchState(dir) {
   setState(stateIdx + dir);
 }
 addEventListener('keydown', (e) => {
+  if (gOn) {
+    if (e.key === 'ArrowRight') { guided.nudge(5); return; }
+    if (e.key === 'ArrowLeft') { guided.nudge(-5); return; }
+    if (e.key === 'p' || e.key === 'P' || e.key === ' ') { if (guided.state === 'idle') guided.start(); else guided.toggle(); e.preventDefault(); return; }
+  }
   if (e.key >= '1' && e.key <= '4') setState(parseInt(e.key, 10) - 1);
   else if (e.key === 'ArrowRight' || e.key === ' ') switchState(1);
   else if (e.key === 'ArrowLeft') switchState(-1);
@@ -487,8 +499,9 @@ function viewportSize() {
 }
 function placePreviewCamera() {
   const time = clock.elapsedTime;
-  const mid = cur.mirrorDist * 0.5 * prefs.space;
-  const want = new THREE.Vector3(0, 1.20, -mid);
+  // en la guiada no hay espejos: el visor encuadra el cuerpo entero (de pies a cabeza)
+  const mid = cur.mirrorDist * 0.5 * prefs.space * (1 - 0.85 * gw);
+  const want = new THREE.Vector3(0, 1.20 - 0.36 * gw, -mid);
   orbit.target.lerp(want, 0.08);
   const aspect = Math.max(camera.aspect || 1, 0.28);
   const portrait = aspect < 0.86;
@@ -497,7 +510,7 @@ function placePreviewCamera() {
   const az = az0 + (orbit.az - 1.12) + Math.sin(tm * 0.06) * 0.18;
   const el = orbit.el + (portrait ? 0.06 : 0) + Math.sin(tm * 0.045 + 1.1) * 0.06;
   const halfW = mid * Math.abs(Math.sin(az)) + 0.62;
-  const halfH = 1.02;
+  const halfH = 1.02 + 0.22 * gw;
   const vFov = camera.fov * Math.PI / 180;
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
   const fitH = halfH / Math.tan(vFov / 2);
@@ -690,7 +703,7 @@ function updateCores(dt, time, pulse) {
   const sc = cur.coreScale * pulse * (0.85 + 0.15 * prefs.brightness);
   coreMat.uniforms.uPulse.value = sc; coreMatM.uniforms.uPulse.value = sc;
   const al = clamp(0.7 + 0.12 * pulse, 0.6, 0.95) * prefs.brightness;
-  coreMat.uniforms.uAlpha.value = 0.7 * al * corePf; coreMatM.uniforms.uAlpha.value = 0.6 * al * corePf;
+  coreMat.uniforms.uAlpha.value = 0.7 * al * corePf * gCm; coreMatM.uniforms.uAlpha.value = 0.6 * al * corePf * gPw;
 }
 
 function updateMirror() {
@@ -706,8 +719,356 @@ function updateMirror() {
   if (prefs.trunk) { _tm.multiplyMatrices(m, torso.matrix); torsoM.matrix.copy(_tm); torsoM.matrixWorld.copy(_tm); torsoM.matrixWorldNeedsUpdate = false; }
 }
 
+/* ======================================================================
+   MEDITACIÓN GUIADA · motor visual
+   Un reloj propio (0:00 = «Empieza») recorre las claves de guion-visual.js.
+   No oye ni lleva audio: el audio lo pone Raúl por sus auriculares.
+   ====================================================================== */
+const GD = GUION.duracion;
+const AX_Y = [-0.10, -0.28, -0.48, -0.70, -0.95, -1.35, -1.65];     // anclas del eje: cabeza, garganta, pecho, abdomen, pelvis, piernas, pies
+const SC = ['m', 'br', 'ta', 'ha', 'ca', 'cs', 'cpm', 'amp', 'hold', 'rad', 'smoke', 'ab', 'sp', 'ss', 'mu', 'melt', 'spr', 'wh', 'dust', 'ag', 'ah'];
+const SC0 = [1, 1, 1, 1, 1, 1, 6, 0.5, 0, 0, 0, 0, 0, 0.05, 0, 0, 1, 0, 1, 0.3, 0];
+const CH = {}, CH0 = [];
+function addCh(name, def) { CH[name] = CH0.length; CH0.push(def); }
+SC.forEach((n, i) => addCh(n, SC0[i]));
+for (let i = 0; i < 7; i++) addCh('g' + i, 0.3);
+for (let i = 0; i < 7; i++) addCh('h' + i, 0);
+for (let i = 0; i < 8; i++) addCh('n' + i, 0);
+{ const c = [new THREE.Color(0xcfdcff), new THREE.Color(0x9db6ff), new THREE.Color(0xffffff)];
+  for (let i = 0; i < 9; i++) addCh('p' + i, [c[(i / 3) | 0].r, c[(i / 3) | 0].g, c[(i / 3) | 0].b][i % 3]); }
+const NCH = CH0.length;
+const EV = CH0.map(() => []);
+function evalCh(c, t) {
+  const ev = EV[c]; let lo = 0, hi = ev.length - 1, k = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (ev[mid].s <= t) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+  if (k < 0) return CH0[c];
+  const e = ev[k];
+  if (t >= e.e) return e.v;
+  const u = (t - e.s) / (e.e - e.s);
+  return e.f + (e.v - e.f) * (u * u * u * (u * (u * 6 - 15) + 10));
+}
+function pushEv(c, s, d, v) { EV[c].push({ s, e: s + d, v, f: evalCh(c, s) }); }
+for (const key of GUION.claves) {
+  const d = key.d == null ? 8 : key.d;
+  for (const k in key) {
+    if (k === 't' || k === 'd') continue;
+    const v = key[k];
+    if (k === 'pal') GUION.paletas[v].forEach((hex, ci) => { const col = new THREE.Color(hex); pushEv(CH.p0 + ci * 3, key.t, d, col.r); pushEv(CH.p0 + ci * 3 + 1, key.t, d, col.g); pushEv(CH.p0 + ci * 3 + 2, key.t, d, col.b); });
+    else if (Array.isArray(v)) v.forEach((x, i) => pushEv(CH[k + i], key.t, d, x));
+    else pushEv(CH[k], key.t, d, v);
+  }
+}
+const GS = new Float32Array(NCH);     // valores suavizados que se usan
+const GTG = new Float32Array(NCH);    // objetivo en el instante actual del reloj
+for (let i = 0; i < NCH; i++) GTG[i] = GS[i] = evalCh(i, 0);
+const mmss = (t) => { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+function phaseLabel(t) { let l = GUION.fases[0][1]; for (const f of GUION.fases) if (f[0] <= t) l = f[1]; return l; }
+
+// reloj: idle (aún no pulsado «Empieza») · run · pause · end
+const guided = {
+  state: 'idle', t: 0, last: 0, rev: 0,
+  start() { this.t = 0; this.state = 'run'; this.last = performance.now(); this.rev++; },
+  toggle() {
+    if (this.state === 'run') { this.state = 'pause'; this.rev++; }
+    else if (this.state === 'pause') { this.state = 'run'; this.last = performance.now(); this.rev++; }
+    else if (this.state === 'end') this.restart();
+  },
+  nudge(s) {
+    if (this.state === 'idle') return;
+    this.t = clamp(this.t + s, 0, GD);
+    if (this.state === 'end' && this.t < GD) { this.state = 'run'; this.last = performance.now(); }
+    this.rev++;
+  },
+  restart() { this.t = 0; this.state = 'run'; this.last = performance.now(); this.rev++; },
+  seek(t, snap = true, run = false) {
+    this.t = clamp(t, 0, GD); this.state = run ? 'run' : 'pause'; this.last = performance.now(); this.rev++;
+    if (snap) { guidedSample(this.t); GS.set(GTG); gSnap = true; }
+  },
+  pauseIfRunning() { if (this.state === 'run') { this.state = 'pause'; this.rev++; } },
+  tick() {
+    if (this.state !== 'run') return;
+    const now = performance.now();
+    this.t += Math.min(5, (now - this.last) / 1000); this.last = now;
+    if (this.t >= GD) { this.t = GD; this.state = 'end'; this.rev++; }
+  },
+  get label() { return this.state === 'idle' ? '' : phaseLabel(this.t); },
+};
+let gSnap = false, bph = 0, gB = 0, gAmp = 0;
+function guidedSample(t) { for (let i = 0; i < NCH; i++) GTG[i] = evalCh(i, t); }
+
+// partículas del cuerpo guiado (cabeza, tronco, pelvis, piernas y brazos)
+const GBN = 1250;
+const gbGeo = makeGeometry(GBN);
+const gb = {
+  n: GBN, init: false, g: new Uint8Array(GBN), t: new Float32Array(GBN), base: new Float32Array(GBN * 3), cc: new Float32Array(GBN * 2),
+  rx: new Float32Array(GBN), rz: new Float32Array(GBN), ang: new Float32Array(GBN), r: new Float32Array(GBN),
+  si: new Uint8Array(GBN), sf: new Float32Array(GBN), lag: new Float32Array(GBN), seed: new Float32Array(GBN),
+};
+{
+  const list = [];
+  const mk = (cnt, cx, cy, cz, rx, ry, rz, smin, smax, white = 0) => {
+    for (let k = 0; k < cnt; k++) {
+      const zx = clamp(randn(), -2, 2), zy = clamp(randn(), -2, 2), zz = clamp(randn(), -2, 2);
+      list.push({ g: 0, x: cx + zx * rx, y: cy + zy * ry, z: cz + zz * rz, cx, cz, rx, rz, r: Math.hypot(zx, zz), ang: Math.atan2(zz, zx), sz: smin + rnd() * (smax - smin), white });
+    }
+  };
+  mk(100, 0, -0.10, 0, 0.085, 0.10, 0.085, 0.10, 0.18, 0.1);          // cabeza
+  mk(380, 0, -0.55, 0, 0.17, 0.25, 0.10, 0.15, 0.27);                  // tronco
+  mk(150, 0, -0.95, 0.04, 0.20, 0.20, 0.14, 0.17, 0.30);               // pelvis
+  mk(110, -0.09, -1.42, 0, 0.05, 0.20, 0.05, 0.13, 0.24);              // pierna izq.
+  mk(110, 0.09, -1.42, 0, 0.05, 0.20, 0.05, 0.13, 0.24);               // pierna dcha.
+  for (const grp of [1, 2]) for (let k = 0; k < 200; k++) list.push({ g: grp, t: rnd(), x: clamp(randn(), -2, 2) * 0.035, y: clamp(randn(), -2, 2) * 0.035, z: clamp(randn(), -2, 2) * 0.035, cx: 0, cz: 0, rx: 0, rz: 0, r: 0, ang: 0, sz: 0.09 + rnd() * 0.07, white: 0 });
+  for (let i = list.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; const tmp = list[i]; list[i] = list[j]; list[j] = tmp; }   // mezcla: cualquier prefijo es una muestra uniforme
+  const A = gbGeo.attributes;
+  list.forEach((p, i) => {
+    gb.g[i] = p.g; gb.t[i] = p.t || 0;
+    gb.base[i * 3] = p.x; gb.base[i * 3 + 1] = p.y; gb.base[i * 3 + 2] = p.z;
+    gb.cc[i * 2] = p.cx; gb.cc[i * 2 + 1] = p.cz; gb.rx[i] = p.rx; gb.rz[i] = p.rz; gb.ang[i] = p.ang; gb.r[i] = p.r;
+    let si = 0, sf = 0;
+    if (p.g === 0) {
+      if (p.y <= AX_Y[6]) { si = 5; sf = 1; }
+      else if (p.y > AX_Y[0]) { si = 0; sf = 0; }
+      else for (let k = 0; k < 6; k++) if (p.y <= AX_Y[k] && p.y > AX_Y[k + 1]) { si = k; sf = (AX_Y[k] - p.y) / (AX_Y[k] - AX_Y[k + 1]); break; }
+    }
+    gb.si[i] = si; gb.sf[i] = sf;
+    gb.lag[i] = 1.6 + rnd() * 4.2; gb.seed[i] = rnd();
+    A.aSeed.array[i] = gb.seed[i]; A.aSize.array[i] = p.sz; A.aMix.array[i] = rnd(); A.aWhite.array[i] = p.white; A.aAge.array[i] = 1;
+  });
+}
+const gbMat = makeMaterial({ alpha: 0.16, maxPx: 105 });
+const gbPts = makePoints(gbGeo, gbMat);
+gbPts.visible = false;
+
+// tronco de energía guiado: mismo volumen, con brillo y vaciado por altura
+const TORSO_G_FRAG = TORSO_FRAG
+  .replace('uniform float uTime, uAlpha, uSoft, uInv;', 'uniform float uTime, uAlpha, uSoft, uInv; uniform vec4 uGa, uHa; uniform vec3 uGb, uHb;')
+  .replace('void main(){', `float axisV(float y, vec4 a, vec3 b){
+  if (y >= -0.10) return a.x;
+  if (y >= -0.28) return mix(a.y, a.x, (y + 0.28) / 0.18);
+  if (y >= -0.48) return mix(a.z, a.y, (y + 0.48) / 0.20);
+  if (y >= -0.70) return mix(a.w, a.z, (y + 0.70) / 0.22);
+  if (y >= -0.95) return mix(b.x, a.w, (y + 0.95) / 0.25);
+  if (y >= -1.35) return mix(b.y, b.x, (y + 1.35) / 0.40);
+  if (y >= -1.65) return mix(b.z, b.y, (y + 1.65) / 0.30);
+  return b.z;
+}
+void main(){`)
+  .replace('float dens = 0.62 * pow(ndv, 2.0) + 0.5 * fr;', 'float rg = axisV(vP.y, uGa, uGb), hl = axisV(vP.y, uHa, uHb); float dens = 0.62 * pow(ndv, 2.0) * (1.0 - 0.9 * hl) + 0.5 * fr * (1.0 - 0.45 * hl);')
+  .replace('* hf * smoothstep(0.08, 0.35, vD) * uAlpha;', '* hf * smoothstep(0.08, 0.35, vD) * uAlpha * (0.2 + 0.8 * rg);');
+const gTorsoMat = makeTorsoMat([1, 1, 1], TORSO_G_FRAG);
+gTorsoMat.uniforms.uGa = { value: new THREE.Vector4(0.3, 0.3, 0.3, 0.3) }; gTorsoMat.uniforms.uGb = { value: new THREE.Vector3(0.3, 0.3, 0.3) };
+gTorsoMat.uniforms.uHa = { value: new THREE.Vector4() }; gTorsoMat.uniforms.uHb = { value: new THREE.Vector3() };
+const gTorso = new THREE.Mesh(torsoGeo, gTorsoMat);
+gTorso.frustumCulled = false; gTorso.renderOrder = 1; gTorso.visible = false; scene.add(gTorso);
+
+// focos de luz por región + esfera multicolor del centro
+const ANC = [[0, -0.02, 0, 0.30], [0, -0.10, -0.09, 0.20], [0, -0.27, -0.05, 0.24], [0, -0.47, -0.07, 0.34], [0, -0.70, -0.07, 0.34],
+  [0, -0.92, -0.03, 0.32], [0, -1.07, 0, 0.28], [-0.10, -1.64, -0.05, 0.22], [0.10, -1.64, -0.05, 0.22]];
+const GLN = ANC.length + 6;     // 9 focos + 6 puntos de la esfera
+const glGeo = makeGeometry(GLN);
+for (const k of ['aSize', 'aAge', 'aMix']) glGeo.attributes[k].setUsage(THREE.DynamicDrawUsage);
+{
+  const A = glGeo.attributes;
+  for (let i = 0; i < ANC.length; i++) { A.aMix.array[i] = 0.5; A.aWhite.array[i] = 0.55; A.aSize.array[i] = ANC[i][3]; A.aAge.array[i] = 1; }
+  const mix = [0.5, 0.5, 0.0, 0.3, 0.65, 1.0], wh = [0.9, 0.5, 0.12, 0.12, 0.12, 0.12];
+  for (let j = 0; j < 6; j++) { const i = ANC.length + j; A.aMix.array[i] = mix[j]; A.aWhite.array[i] = wh[j]; A.aSize.array[i] = 0.1; A.aAge.array[i] = 1; }
+}
+const glMat = makeMaterial({ alpha: 1, maxPx: 320 });
+const gC = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+glMat.uniforms.uC0 = { value: gC[0] }; glMat.uniforms.uC1 = { value: gC[1] }; glMat.uniforms.uC2 = { value: gC[2] };
+const glPts = makePoints(glGeo, glMat);
+glPts.visible = false; glPts.renderOrder = 2;
+const MULTI = [new THREE.Color(0x22d3ff), new THREE.Color(0x9a4dff), new THREE.Color(0xff7ab8)];
+
+// irradiación hacia fuera / absorción hacia dentro / salida suave al espirar
+const RN = 520;
+const grGeo = makeGeometry(RN);
+grGeo.attributes.aAge.setUsage(THREE.DynamicDrawUsage);
+const gr = { vel: new Float32Array(RN * 3), age: new Float32Array(RN).fill(1), life: new Float32Array(RN).fill(1), mode: new Uint8Array(RN), ptr: 0, acc: [0, 0, 0] };
+{ const A = grGeo.attributes; for (let i = 0; i < RN; i++) { A.aAge.array[i] = 1; A.aSeed.array[i] = rnd(); A.aSize.array[i] = 0.05 + rnd() * 0.06; A.aMix.array[i] = rnd(); A.aWhite.array[i] = 0.25; } }
+const grMat = makeMaterial({ alpha: 0.5, maxPx: 56, grow: 0.5 });
+const grPts = makePoints(grGeo, grMat);
+grPts.visible = false;
+const _gd = new THREE.Vector3();
+function emitGr(mode) {
+  const P = grGeo.attributes.position.array;
+  const i = gr.ptr; gr.ptr = (gr.ptr + 1) % RN;
+  const fx = -Math.sin(bodyYaw), fz = -Math.cos(bodyYaw), rx = Math.cos(bodyYaw), rz = -Math.sin(bodyYaw);
+  const cx = head.x, cy = head.y - 0.55, cz = head.z;
+  gr.mode[i] = mode; gr.age[i] = 0;
+  let dx, dy, dz, px, py, pz, sp, life;
+  if (mode === 1) {          // entra desde lejos hacia el pecho
+    dx = randn(); dy = randn() * 0.7; dz = randn(); const m = Math.hypot(dx, dy, dz) || 1; dx /= m; dy /= m; dz /= m;
+    const R = 1.3 + rnd() * 1.2; life = 2.4 + rnd() * 1.0;
+    px = cx + dx * R; py = cy + dy * R; pz = cz + dz * R; sp = -R * 0.9 / life;
+  } else {
+    const u = rnd();            // delante, detrás, derecha, izquierda, arriba, abajo
+    if (mode === 2) { dx = randn(); dy = randn() * 0.2; dz = randn(); }
+    else if (u < 0.16) { dx = fx; dy = 0; dz = fz; } else if (u < 0.32) { dx = -fx; dy = 0; dz = -fz; }
+    else if (u < 0.48) { dx = rx; dy = 0; dz = rz; } else if (u < 0.64) { dx = -rx; dy = 0; dz = -rz; }
+    else if (u < 0.82) { dx = 0; dy = 1; dz = 0; } else { dx = 0; dy = -1; dz = 0; }
+    dx += randn() * 0.22; dy += randn() * 0.22; dz += randn() * 0.22;
+    const m = Math.hypot(dx, dy, dz) || 1; dx /= m; dy /= m; dz /= m;
+    const sy = (rnd() - 0.5) * 1.1;
+    px = cx + dx * 0.16 + (rnd() - 0.5) * 0.2; py = cy + (dy > 0.7 ? 0.45 : dy < -0.7 ? -0.55 : sy); pz = cz + dz * 0.16 + (rnd() - 0.5) * 0.2;
+    sp = mode === 2 ? 0.12 + rnd() * 0.16 : 0.3 + rnd() * 0.4; life = mode === 2 ? 2.6 + rnd() : 3 + rnd() * 2;
+  }
+  P[i * 3] = px; P[i * 3 + 1] = py; P[i * 3 + 2] = pz;
+  gr.vel[i * 3] = dx * sp; gr.vel[i * 3 + 1] = dy * sp; gr.vel[i * 3 + 2] = dz * sp; gr.life[i] = life;
+}
+
+// parámetros por fotograma (antes de stepParams): reloj, muestreo, suavizado, pesos
+function guidedParams(dt) {
+  const gk = 1 - Math.exp(-dt / 0.5);
+  gw += ((gOn ? 1 : 0) - gw) * gk; gPw = 1 - gw;
+  if (gw < 0.002 && !gOn) { gw = 0; gPw = 1; }
+  if (!gOn && gw === 0) { gHm = gCm = gDm = 1; return; }
+  guided.tick();
+  guidedSample(guided.state === 'idle' ? 0 : guided.t);
+  if (gSnap) { GS.set(GTG); gSnap = false; }
+  const k = 1 - Math.exp(-dt / 0.25);
+  for (let i = 0; i < NCH; i++) GS[i] += (GTG[i] - GS[i]) * k;
+  GT.coreScale = GS[CH.cs]; GT.white = GS[CH.wh];
+  for (let i = 0; i < 3; i++) gPal[i].setRGB(GS[CH.p0 + i * 3], GS[CH.p0 + i * 3 + 1], GS[CH.p0 + i * 3 + 2]);
+  gHm = 1 + gw * (GS[CH.ha] * GS[CH.m] - 1);
+  gCm = 1 + gw * (GS[CH.ca] * GS[CH.m] - 1);
+  gDm = 1 + gw * (GS[CH.dust] * GS[CH.m] - 1);
+  // respiración: ciclo libre (no sabemos el ritmo de la guía) o ciclo inspira-retén-suelta
+  bph += dt * GS[CH.cpm] / 60;
+  const nat = 0.5 - 0.5 * Math.cos(bph * Math.PI * 2);
+  const hold = GS[CH.hold];
+  let pat = 0;
+  { const u = (bph * 60 / GS[CH.cpm]) % 14; const e = (x) => x * x * (3 - 2 * x); pat = u < 4 ? e(u / 4) : u < 9 ? 1 : 1 - e((u - 9) / 5); }
+  gB = nat + (pat - nat) * hold;
+  gAmp = Math.max(GS[CH.amp], hold * 0.9);
+}
+
+const _gc = new THREE.Vector3();
+function updateGuidedBody(dt, time, pf, br) {
+  const vis = gw > 0.01;
+  gbPts.visible = gTorso.visible = glPts.visible = grPts.visible = vis;
+  if (!vis) return;
+  const m = GS[CH.m], B = gB, ampE = gAmp;
+  const fx = -Math.sin(bodyYaw), fz = -Math.cos(bodyYaw), rx = Math.cos(bodyYaw), rz = -Math.sin(bodyYaw);
+  const brE = GS[CH.br] * prefs.brightness * (1 + 0.35 * ampE * (2 * B - 1));
+  const gv = [], hv = [];
+  for (let i = 0; i < 7; i++) { gv.push(GS[CH.g0 + i]); hv.push(GS[CH.h0 + i]); }
+  const melt = GS[CH.melt], spr = GS[CH.spr] * (1 + 0.05 * ampE * (2 * B - 1));
+  const ag = GS[CH.ag], ah = GS[CH.ah];
+  const cX = chestSmooth.x, cY = chestSmooth.y - 0.05, cZ = chestSmooth.z;
+
+  /* partículas del cuerpo */
+  const P = gbGeo.attributes.position.array, AG = gbGeo.attributes.aAge.array;
+  const nn = Math.floor(gb.n * quality * Math.min(1, prefs.density + 0.2));
+  const tm = mt(time);
+  for (let i = 0; i < gb.n; i++) {
+    if (i >= nn) { AG[i] = 1; continue; }
+    const b = i * 3, sd = gb.seed[i], g = gb.g[i];
+    let tx, ty, tz, a, hh = 0, dm;
+    if (g === 0) {
+      const si = gb.si[i], sf = gb.sf[i];
+      const gg = gv[si] + (gv[si + 1] - gv[si]) * sf; hh = hv[si] + (hv[si + 1] - hv[si]) * sf;
+      let ox = gb.base[b], oy = gb.base[b + 1], oz = gb.base[b + 2];
+      if (hh > 0.002) {       // se vacía hacia una cáscara
+        const r = gb.r[i], rt = (r + (Math.max(r, 1.35) - r) * hh * 0.9) * (1 + 0.2 * hh);
+        ox = gb.cc[i * 2] + rt * gb.rx[i] * Math.cos(gb.ang[i]); oz = gb.cc[i * 2 + 1] + rt * gb.rz[i] * Math.sin(gb.ang[i]);
+      }
+      tx = head.x + rx * ox + fx * oz; ty = head.y + oy; tz = head.z + rz * ox + fz * oz;
+      a = gg * (1 - 0.55 * hh); dm = Math.min(1, Math.abs(oy + 0.48) / 1.2);
+    } else {
+      const side = g === 1 ? -0.19 : 0.19, h = handP[g - 1], t = gb.t[i];
+      const shx = head.x + rx * side, shy = head.y - 0.27, shz = head.z + rz * side;
+      tx = shx + (h.x - shx) * t + gb.base[b]; ty = shy + (h.y - shy) * t + gb.base[b + 1]; tz = shz + (h.z - shz) * t + gb.base[b + 2];
+      a = ag * (1 - 0.6 * ah); dm = 0.3 + 0.7 * t; hh = ah * 0.5;
+    }
+    tx = cX + (tx - cX) * spr; ty = cY + (ty - cY) * spr; tz = cZ + (tz - cZ) * spr;
+    let c = 0;
+    if (melt > 0.001) { c = clamp(melt * 1.5 - 0.5 * (1 - dm), 0, 1); c = c * c * (3 - 2 * c); }
+    const amp = (0.02 + 0.04 * hh) * (1 - c);
+    const f1 = tm * (0.5 + sd * 0.8) + sd * 40;
+    tx += Math.sin(f1) * amp; ty += Math.sin(f1 * 1.3 + 1.7) * amp; tz += Math.sin(f1 * 0.9 + 3.1) * amp;
+    if (c > 0) { tx += (cX - tx) * c; ty += (cY - ty) * c; tz += (cZ - tz) * c; }
+    if (!gb.init) { P[b] = tx; P[b + 1] = ty; P[b + 2] = tz; }
+    else {
+      const k = 1 - Math.exp(-dt * gb.lag[i]);
+      P[b] += (tx - P[b]) * k; P[b + 1] += (ty - P[b + 1]) * k; P[b + 2] += (tz - P[b + 2]) * k;
+    }
+    AG[i] = 1 - clamp(a, 0, 1);
+  }
+  gb.init = true;
+  gbGeo.attributes.position.needsUpdate = true; gbGeo.attributes.aAge.needsUpdate = true;
+  gbMat.uniforms.uAlpha.value = 0.17 * brE * m * gw * pf;
+
+  /* tronco */
+  gTorso.visible = vis && prefs.trunk;
+  {
+    const sc = spr * (1 + 0.5 * (spr - 1));
+    gTorso.position.set(head.x, head.y, head.z); gTorso.rotation.y = bodyYaw; gTorso.scale.set(sc, 1, 0.62 * sc);
+    const U = gTorsoMat.uniforms;
+    U.uGa.value.set(gv[0], gv[1], gv[2], gv[3]); U.uGb.value.set(gv[4], gv[5], gv[6]);
+    U.uHa.value.set(hv[0], hv[1], hv[2], hv[3]); U.uHb.value.set(hv[4], hv[5], hv[6]);
+    U.uAlpha.value = 0.46 * GS[CH.ta] * brE * m * gw * pf;
+  }
+
+  /* focos y esfera */
+  {
+    const A = glGeo.attributes, P2 = A.position.array, AA = A.aAge.array, SZ = A.aSize.array;
+    const cm = clamp(melt * 1.5, 0, 1), mod = 1 + ampE * 0.6 * (2 * B - 1);
+    for (let k = 0; k < ANC.length; k++) {
+      const an = ANC[k], nv = GS[CH.n0 + Math.min(k, 7)];
+      let ox = an[0], oy = an[1], oz = an[2];
+      let x = head.x + rx * ox + fx * oz, y = head.y + oy, z = head.z + rz * ox + fz * oz;
+      x += (cX - x) * cm; y += (cY - y) * cm; z += (cZ - z) * cm;
+      P2[k * 3] = x; P2[k * 3 + 1] = y; P2[k * 3 + 2] = z;
+      AA[k] = 1 - clamp(nv * mod * 0.8, 0, 1) * m;
+      SZ[k] = an[3] * (0.9 + 0.1 * B);
+    }
+    const sp = GS[CH.sp], ss = GS[CH.ss], mu = GS[CH.mu], pul = 1 + 0.06 * Math.sin(time * 1.7) + 0.05 * (B - 0.5);
+    const base = ANC.length;
+    const sizes = [ss * 3.0, ss * 8, ss * 3.4, ss * 3.4, ss * 3.4, ss * 3.4], al = [1, 0.4, 0.8, 0.8, 0.8, 0.8];
+    for (let j = 0; j < 6; j++) {
+      const i = base + j; let ox = 0, oy = 0, oz = 0;
+      if (j >= 2) { const an = time * 0.45 + (j - 2) * Math.PI / 2; ox = Math.cos(an) * ss * 0.55; oy = Math.sin(an * 1.3) * ss * 0.45; oz = Math.sin(an) * ss * 0.55; }
+      P2[i * 3] = cX + ox; P2[i * 3 + 1] = cY + oy; P2[i * 3 + 2] = cZ + oz;
+      SZ[i] = sizes[j] * pul;
+      const vis2 = j >= 2 ? (0.25 + 0.75 * mu) : 1;
+      AA[i] = 1 - clamp(sp * al[j] * vis2, 0, 1) * m;
+    }
+    A.position.needsUpdate = true; A.aAge.needsUpdate = true; A.aSize.needsUpdate = true;
+    gC[0].copy(cur.c0).lerp(MULTI[0], mu); gC[1].copy(cur.c1).lerp(MULTI[1], mu); gC[2].copy(cur.c2).lerp(MULTI[2], mu);
+    glMat.uniforms.uAlpha.value = 0.62 * gw * pf;
+  }
+
+  /* irradiación · absorción · salida al espirar */
+  {
+    const rate = [GS[CH.rad] * m * 70, GS[CH.ab] * m * 90, GS[CH.smoke] * m * 34 * Math.pow(1 - B, 1.5)];
+    const modes = [0, 1, 2];
+    for (let q = 0; q < 3; q++) {
+      gr.acc[q] += rate[q] * dt * quality;
+      const n = Math.min(14, Math.floor(gr.acc[q])); gr.acc[q] -= Math.floor(gr.acc[q]);
+      for (let j = 0; j < n; j++) emitGr(modes[q]);
+    }
+    const P3 = grGeo.attributes.position.array, AG3 = grGeo.attributes.aAge.array;
+    for (let i = 0; i < RN; i++) {
+      if (gr.age[i] >= 1) { AG3[i] = 1; continue; }
+      gr.age[i] += dt / gr.life[i];
+      const a = gr.age[i];
+      if (a >= 1) { AG3[i] = 1; continue; }
+      const b = i * 3;
+      P3[b] += gr.vel[b] * dt; P3[b + 1] += gr.vel[b + 1] * dt; P3[b + 2] += gr.vel[b + 2] * dt;
+      const sm = (x0, x1, x) => { const u = clamp((x - x0) / (x1 - x0), 0, 1); return u * u * (3 - 2 * u); };
+      const L = gr.mode[i] === 1 ? sm(0, 0.3, a) * (1 - sm(0.82, 1, a)) : (1 - a) * sm(0, 0.08, a);
+      AG3[i] = 1 - L;
+    }
+    grGeo.attributes.position.needsUpdate = true; grGeo.attributes.aAge.needsUpdate = true;
+    grMat.uniforms.uAlpha.value = 0.55 * brE * gw * pf;
+  }
+}
+function simulate(sec) { const t0 = clock.elapsedTime; for (let i = 0; i < sec * 60; i++) update(1 / 60, t0 + i / 60); }
+
 function update(dt, time) {
   readPose(dt, time);
+  guidedParams(dt);
   stepParams(dt);
   const ex = cur.dissolve * (0.5 - 0.5 * Math.cos(mt(time) * Math.PI * 2 / 18));
   const pulse = 1 + 0.22 * Math.sin(time * Math.PI * 2 * (prefs.pulse / 60));
@@ -724,16 +1085,19 @@ function update(dt, time) {
   sky.position.copy(head); skyMat.uniforms.uT.value = time;
   stars.visible = env.star > 0.01; starMat.uniforms.uAlpha.value = env.star * 1.0; starMat.uniforms.uTime.value = time;
   stars.rotation.y = time * 0.0025;
-  bodyMat.uniforms.uAlpha.value = bodyMatM.uniforms.uAlpha.value = 0.09 * cur.alpha * br * (1 - 0.7 * ex) * pf;
-  handMat.uniforms.uAlpha.value = handMatM.uniforms.uAlpha.value = 0.38 * cur.alpha * br * (1 - 0.3 * ex) * pf;
-  dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf;
+  bodyMat.uniforms.uAlpha.value = bodyMatM.uniforms.uAlpha.value = 0.09 * cur.alpha * br * (1 - 0.7 * ex) * pf * gPw;
+  bodyPts.visible = bodyPtsM.visible = handPtsM.visible = corePtsM.visible = gPw > 0.01;
+  { const hA = 0.38 * cur.alpha * br * (1 - 0.3 * ex) * pf; handMat.uniforms.uAlpha.value = hA * gHm; handMatM.uniforms.uAlpha.value = hA * gPw; }
+  dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf * gDm;
   updateTorso(ex, pf, br);
   corePf = pf;
   updateBody(dt, time, ex);
   updateHands(dt, time, ex);
   updateCores(dt, time, pulse);
+  updateGuidedBody(dt, time, pf, br);
   updateMirror();
   vrMenu.update(dt, time);
+  if (typeof ui !== 'undefined' && ui) ui.tickGuide();
   const dens = prefs.density * quality;
   bodyGeo.setDrawRange(0, Math.floor(BODY_N * Math.min(1, dens)));
   dustGeo.setDrawRange(0, Math.floor(DUST_N * Math.min(1, 0.5 + 0.5 * dens)));
@@ -795,10 +1159,10 @@ async function enterVR() {
     } catch (e) { session = await navigator.xr.requestSession('immersive-vr'); }
     currentSession = session;
     showVrBtn(false);
-    session.addEventListener('end', () => { currentSession = null; body.init = false; showVrBtn(xrSupported); });
+    session.addEventListener('end', () => { currentSession = null; body.init = false; gb.init = false; showVrBtn(xrSupported); });
     try { await renderer.xr.setSession(session); }
     catch (e) { renderer.xr.setReferenceSpaceType('local'); await renderer.xr.setSession(session); }
-    body.init = false;
+    body.init = false; gb.init = false;
   } catch (e) { showVrBtn(xrSupported); }
 }
 if (vrBtn) {
@@ -853,7 +1217,7 @@ const audio = (() => {
 
   function applyMute(sec) {
     if (!master) return;
-    const on = prefs.sound !== false && prefs.volume > 0;
+    const on = prefs.sound !== false && prefs.volume > 0 && !gOn;   // en la guiada el zumbido no suena: el audio va por los auriculares
     setP(master.gain, on ? MASTER * prefs.volume : 0, sec);
   }
 
@@ -961,6 +1325,15 @@ window.addEventListener('keydown', unlockAudio, { capture: true });
 function chooseMode(mode) { ui.applyMode(String(mode)); }
 function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseColor(id) { if (!COLOR_IDS.includes(id)) return; prefs.color = id; savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseMeditation(id) {
+  if (id !== 'personalizada' && id !== 'guiada') return;
+  const was = gOn;
+  prefs.meditation = id; gOn = id === 'guiada';
+  if (was && !gOn) guided.pauseIfRunning();
+  if (!was && gOn) { guided.rev++; }
+  if (!gOn && prefs.mode !== 'auto') setState(parseInt(prefs.mode, 10));
+  savePrefs(); ui.sync(); vrMenu.dirty(); vrMenu.setTab(gOn ? 'guia' : 'espacio'); audio.applyPrefs();
+}
 function chooseTrunk(on) { prefs.trunk = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 
 /* ------------------------------------------------------------- menú en VR */
@@ -988,7 +1361,20 @@ const vrMenu = (() => {
     m.renderOrder = 60; m.visible = false; scene.add(m); return m;
   });
 
-  let open = false, tab = 'espacio', btns = [], need = true, fade = 0, idle = 0, wasP = false, t0 = 0, orbA = 0, orbHot = 0;
+  // lector discreto de tiempo (junto al orbe): visible cuando el orbe lo está
+  const tc = document.createElement('canvas'); tc.width = 256; tc.height = 64;
+  const tg = tc.getContext('2d'); const ttex = new THREE.CanvasTexture(tc); ttex.colorSpace = THREE.SRGBColorSpace;
+  const tspr = new THREE.Sprite(new THREE.SpriteMaterial({ map: ttex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }));
+  tspr.scale.set(0.16, 0.04, 1); tspr.renderOrder = 56; tspr.visible = false; scene.add(tspr);
+  let tLabel = '', lastSec = -1, lastRev = -1;
+  function drawTime() {
+    const l = (guided.state === 'pause' ? '‖ ' : guided.state === 'end' ? '· ' : '') + mmss(guided.t);
+    if (l === tLabel) return; tLabel = l;
+    tg.clearRect(0, 0, 256, 64); tg.font = '600 40px system-ui, sans-serif'; tg.textAlign = 'center'; tg.textBaseline = 'middle';
+    tg.fillStyle = 'rgba(0,0,0,0.35)'; tg.fillText(l, 129, 34); tg.fillStyle = 'rgba(255,255,255,0.92)'; tg.fillText(l, 128, 32);
+    ttex.needsUpdate = true;
+  }
+  let open = false, tab = gOn ? 'guia' : 'espacio', btns = [], need = true, fade = 0, idle = 0, wasP = false, t0 = 0, orbA = 0, orbHot = 0;
   let hover = [-1, -1], prevHover = '';
   const pokeZ = [1, 1], pokeDwell = [0, 0], prevBtn = {};
   const orbPos = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _h = new THREE.Vector3(), _l = new THREE.Vector3();
@@ -1009,7 +1395,7 @@ const vrMenu = (() => {
     g.lineWidth = o.sel ? 3 : 2; g.strokeStyle = o.sel ? 'rgba(210,225,255,0.9)' : hv ? 'rgba(255,255,255,0.7)' : 'rgba(180,200,255,0.25)';
     if (o.disabled) g.setLineDash([8, 8]); g.stroke(); g.setLineDash([]);
     const tx = o.icon ? x + w / 2 + 22 : x + w / 2;
-    text(label, tx, y + h / 2 + 1, (o.small ? '500 23px' : '600 28px') + ' system-ui, -apple-system, sans-serif', o.disabled ? 'rgba(230,238,255,0.4)' : '#eef3ff', 'center');
+    text(label, tx, y + h / 2 + 1, (o.fs ? '600 ' + o.fs + 'px' : o.small ? '500 23px' : '600 28px') + ' system-ui, -apple-system, sans-serif', o.disabled ? 'rgba(230,238,255,0.4)' : '#eef3ff', 'center');
     if (o.icon) icon(o.icon, x + 54, y + h / 2);
     return i;
   }
@@ -1039,12 +1425,35 @@ const vrMenu = (() => {
     g.clearRect(0, 0, W, H);
     rr(2, 2, W - 4, H - 4, 34); g.fillStyle = 'rgba(9,12,26,0.92)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(180,200,255,0.3)'; g.stroke();
     text('TIPO DE MEDITACIÓN', 38, 34, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
-    button(36, 52, 346, 50, 'Meditación personalizada', { sel: true, small: true, act: null });
-    button(394, 52, 346, 50, 'Otra · próximamente', { disabled: true, small: true });
+    button(36, 52, 300, 50, 'Meditación personalizada', { sel: !gOn, small: true, fs: 20, act: () => chooseMeditation('personalizada') });
+    button(346, 52, 394, 50, 'Guiada · Espacio de sanación', { sel: gOn, small: true, fs: 20, act: () => chooseMeditation('guiada') });
     button(752, 48, 58, 58, '×', { act: () => close() });
-    button(36, 122, 376, 54, 'Espacio', { sel: tab === 'espacio', act: () => { tab = 'espacio'; need = true; } });
-    button(408 + 4, 122, 372, 54, 'Energía', { sel: tab === 'energia', act: () => { tab = 'energia'; need = true; } });
-    if (tab === 'espacio') {
+    if (gOn && tab === 'energia') tab = 'guia';
+    if (!gOn && tab === 'guia') tab = 'espacio';
+    if (gOn) {
+      button(36, 122, 376, 54, 'Guía', { sel: tab === 'guia', act: () => { tab = 'guia'; need = true; } });
+      button(408 + 4, 122, 372, 54, 'Espacio', { sel: tab === 'espacio', act: () => { tab = 'espacio'; need = true; } });
+    } else {
+      button(36, 122, 376, 54, 'Espacio', { sel: tab === 'espacio', act: () => { tab = 'espacio'; need = true; } });
+      button(408 + 4, 122, 372, 54, 'Energía', { sel: tab === 'energia', act: () => { tab = 'energia'; need = true; } });
+    }
+    if (tab === 'guia') {
+      const st = guided.state;
+      if (st === 'idle') {
+        button(36, 204, 748, 230, 'Empieza', { fs: 72, act: () => { guided.start(); close(); } });
+        text('Púlsalo a la vez que empiezas tu audio.', W / 2, 474, '500 24px system-ui, sans-serif', 'rgba(210,222,255,0.7)', 'center');
+        text('Los efectos siguen el reloj, no el sonido. Luego podrás ajustar ±5 s.', W / 2, 510, '500 20px system-ui, sans-serif', 'rgba(210,222,255,0.5)', 'center');
+      } else {
+        text(mmss(guided.t), W / 2, 252, '700 92px system-ui, sans-serif', st === 'run' ? '#ffffff' : 'rgba(255,255,255,0.65)', 'center');
+        text('de ' + mmss(GD) + (st === 'pause' ? '  ·  en pausa' : st === 'end' ? '  ·  terminado' : '') + '  ·  ' + phaseLabel(guided.t), W / 2, 322, '500 24px system-ui, sans-serif', 'rgba(210,222,255,0.7)', 'center');
+        rr(36, 350, 748, 10, 5); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
+        rr(36, 350, Math.max(10, 748 * guided.t / GD), 10, 5); g.fillStyle = 'rgba(190,215,255,0.85)'; g.fill();
+        button(36, 380, 190, 84, '−5 s', { act: () => guided.nudge(-5) });
+        button(238, 380, 344, 84, st === 'run' ? 'Pausa' : st === 'end' ? 'Otra vez' : 'Seguir', { sel: st === 'run', act: () => guided.toggle() });
+        button(594, 380, 190, 84, '+5 s', { act: () => guided.nudge(5) });
+        button(36, 482, 748, 70, 'Reiniciar desde 0:00', { small: true, act: () => guided.restart() });
+      }
+    } else if (tab === 'espacio') {
       SCENES.forEach((id, k) => {
         const x = 36 + (k % 2) * 396, y = 204 + Math.floor(k / 2) * 126;
         button(x, y, 376, 108, SCENE_NAMES[id], { sel: prefs.scene === id, icon: id, act: () => chooseScene(id) });
@@ -1187,6 +1596,7 @@ const vrMenu = (() => {
     if (hs !== prevHover) { prevHover = hs; hover = hover2; need = true; }
     if (open) { idle = (any || orbTouched) ? 0 : idle + dt; if (idle > 30) close(); }
     fade += ((open ? 1 : 0) - fade) * Math.min(1, dt * 9);
+    if (open && gOn && (guided.rev !== lastRev || Math.floor(guided.t) !== lastSec)) { lastRev = guided.rev; lastSec = Math.floor(guided.t); need = true; }
     if (open && need) draw();
     panel.material.opacity = fade; panel.visible = fade > 0.01;
     // orbe: visible al mirar hacia abajo, y unos segundos al entrar en VR
@@ -1197,6 +1607,9 @@ const vrMenu = (() => {
     orb.visible = orbA > 0.02; orb.material.opacity = orbA;
     orb.material.color.copy(cur.c2).lerp(WHITE, 0.45);
     orb.scale.setScalar(0.10 * (1 + 0.1 * Math.sin(time * 2.0)) * (orbTouched ? 1.25 : 1));
+    const showT = gOn && guided.state !== 'idle' && orb.visible;
+    tspr.visible = showT;
+    if (showT) { drawTime(); tspr.position.set(orbPos.x, orbPos.y - 0.085, orbPos.z); tspr.material.opacity = Math.min(1, orbA * 1.1); }
   }
   return { update, select, toggle, open: () => setOpen(true), close, dirty() { need = true; }, get isOpen() { return open; },
     get state() { return { open, tab, fade, orbA, btns: btns.length }; }, setTab(t) { tab = t; need = true; }, press, get btns() { return btns; } };
@@ -1222,7 +1635,13 @@ const ui = (() => {
     document.getElementById('v-densidad').textContent = prefs.density.toFixed(2).replace('.', ',');
     document.getElementById('v-volumen').textContent = prefs.volume.toFixed(2).replace('.', ',');
   }
+  const $ = (id) => document.getElementById(id);
+  function showEl(id, on) { const e = $(id); if (e) e.style.display = on ? '' : 'none'; }
   function sync() {
+    setPressed($('opt-med'), 'data-med', gOn ? 'guiada' : 'personalizada');
+    showEl('sec-pers', !gOn); showEl('sec-pers2', !gOn); showEl('sec-snd', !gOn);
+    const gn = $('sec-gnote'); if (gn) { gn.hidden = !gOn; gn.style.display = gOn ? 'block' : 'none'; }
+    guideBar();
     setPressed(document.getElementById('opt-mode'), 'data-mode', String(prefs.mode));
     setPressed(document.getElementById('opt-scene'), 'data-scene', prefs.scene);
     setPressed(document.getElementById('opt-color'), 'data-color', prefs.color);
@@ -1233,6 +1652,32 @@ const ui = (() => {
     vo.value = prefs.volume;
     label();
   }
+  // barra de la guiada (2D): «Empieza» o reloj + controles
+  let gRev = -1, gSec = -1;
+  function guideBar() {
+    const bar = $('guia'); if (!bar) return;
+    const on = gOn && !presenting;
+    bar.classList.toggle('on', on); bar.hidden = !on;
+    const idle = guided.state === 'idle';
+    $('g-start').style.display = idle ? '' : 'none';
+    $('g-run').hidden = idle; $('g-run').style.display = idle ? 'none' : '';
+    $('g-time').textContent = mmss(guided.t) + ' / ' + mmss(GD);
+    $('g-ph').textContent = guided.state === 'pause' ? 'en pausa' : guided.state === 'end' ? 'terminado' : phaseLabel(guided.t);
+    $('g-pp').textContent = guided.state === 'run' ? 'Pausa' : guided.state === 'end' ? 'Otra vez' : 'Seguir';
+    gRev = guided.rev; gSec = Math.floor(guided.t);
+  }
+  function tickGuide() { if (guided.rev !== gRev || (gOn && Math.floor(guided.t) !== gSec)) guideBar(); }
+  for (const id of ['g-start', 'g-m5', 'g-pp', 'g-p5', 'g-rs', 'guia']) {
+    const e = $(id); if (!e) continue;
+    e.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    e.addEventListener('pointerup', (ev) => ev.stopPropagation());
+  }
+  $('g-start').addEventListener('click', (e) => { e.stopPropagation(); unlockAudio(); guided.start(); guideBar(); });
+  $('g-m5').addEventListener('click', (e) => { e.stopPropagation(); guided.nudge(-5); guideBar(); });
+  $('g-p5').addEventListener('click', (e) => { e.stopPropagation(); guided.nudge(5); guideBar(); });
+  $('g-pp').addEventListener('click', (e) => { e.stopPropagation(); guided.toggle(); guideBar(); });
+  $('g-rs').addEventListener('click', (e) => { e.stopPropagation(); guided.restart(); guideBar(); });
+  $('opt-med').addEventListener('click', (e) => { const b = e.target.closest('button[data-med]'); if (b && !b.disabled) chooseMeditation(b.getAttribute('data-med')); });
   function setOpen(v) {
     open = !!v;
     panel.hidden = !open;
@@ -1282,12 +1727,13 @@ const ui = (() => {
   if (prefs.mode !== 'auto') { setState(parseInt(prefs.mode, 10)); snapParams(); }
   return {
     get open() { return open; },
-    setOpen, sync, applyMode,
+    setOpen, sync, applyMode, tickGuide,
     setPresenting(v) {
       const now = !!v;
       if (presenting && !now && prefs.mode !== 'auto') { setState(parseInt(prefs.mode, 10)); snapParams(); }
       presenting = now;
       gear.style.display = presenting ? 'none' : 'block';
+      guideBar();
       if (presenting) setOpen(false);
     },
   };
@@ -1302,6 +1748,8 @@ checkXR();
   const warm = parseFloat(params.get('warm') || '0');
   for (let i = 0; i < warm * 60; i++) update(1 / 60, t0 + 3 + i / 60);
   nextAuto = clock.elapsedTime + AUTO_SECS;
+  const gt = parseFloat(params.get('gt'));   // ?gt=SEGUNDOS: arranca la guiada en pausa en ese punto (pruebas)
+  if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { setState, scene, vrMenu, env, orbit, chooseScene, chooseColor, chooseTrunk, chooseMode, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseColor, chooseTrunk, chooseMode, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

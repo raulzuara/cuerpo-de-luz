@@ -72,6 +72,18 @@
   .opts button.sw{width:28px;height:28px;padding:0;border-radius:50%;opacity:.9}
   .opts button.sw[aria-pressed="true"]{border:2px solid #fff;opacity:1}
   .val{float:right;opacity:.5;font-size:10px;letter-spacing:.06em;text-transform:none}
+  #guia{position:fixed;z-index:2;left:50%;transform:translateX(-50%);bottom:max(18px, env(safe-area-inset-bottom));
+    display:none;text-align:center;font:500 12px system-ui,-apple-system,sans-serif;color:#e8eefc;letter-spacing:.04em;
+    touch-action:manipulation;-webkit-user-select:none;user-select:none}
+  #guia.on{display:block}
+  #guia button{appearance:none;border:1px solid rgba(180,200,255,.28);background:rgba(10,14,28,.55);color:#e8eefc;
+    border-radius:999px;font:600 13px system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;padding:9px 14px;opacity:.78;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  #guia button:hover{opacity:1}
+  #g-start{font-size:22px !important;padding:16px 44px !important;border-color:rgba(210,225,255,.6) !important;opacity:.9 !important}
+  #g-info{margin-bottom:8px;opacity:.62}
+  #g-time{font:700 22px system-ui,sans-serif;letter-spacing:.06em;margin-right:10px}
+  #g-row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -87,7 +99,7 @@
   <label>Tipo de meditación</label>
   <div class="opts" id="opt-med">
     <button type="button" data-med="personalizada" aria-pressed="true">Meditación personalizada</button>
-    <button type="button" data-med="otra" disabled>Otra meditación · próximamente</button>
+    <button type="button" data-med="guiada">Meditación guiada · Espacio de sanación</button>
   </div>
   <label>Espacio</label>
   <div class="opts" id="opt-scene">
@@ -96,6 +108,7 @@
     <button type="button" data-scene="blanco">Blanco infinito</button>
     <button type="button" data-scene="tonos">Tonos suaves</button>
   </div>
+  <div id="sec-pers">
   <label>Energía</label>
   <div class="opts" id="opt-mode">
     <button type="button" data-mode="0">Calma azul</button>
@@ -119,6 +132,7 @@
     <button type="button" data-trunk="on" aria-pressed="true">Energía sólida</button>
     <button type="button" data-trunk="off">Solo partículas</button>
   </div>
+  </div>
   <label>Velocidad</label>
   <div class="opts" id="opt-speed">
     <button type="button" data-speed="lento" aria-pressed="true">Lento</button>
@@ -127,12 +141,15 @@
   </div>
   <label>Brillo <span class="val" id="v-brillo"></span></label>
   <input id="p-brillo" type="range" min="0.4" max="1.4" step="0.05" value="1">
+  <div id="sec-pers2">
   <label>Pulso <span class="val" id="v-pulso"></span></label>
   <input id="p-pulso" type="range" min="4" max="8" step="0.5" value="4">
   <label>Espacio <span class="val" id="v-espacio"></span></label>
   <input id="p-espacio" type="range" min="0.6" max="1.8" step="0.05" value="1">
+  </div>
   <label>Densidad <span class="val" id="v-densidad"></span></label>
   <input id="p-densidad" type="range" min="0.5" max="1.2" step="0.05" value="1">
+  <div id="sec-snd">
   <label>Sonido</label>
   <div class="opts" id="opt-sound">
     <button type="button" data-sound="on" aria-pressed="true">Encendido</button>
@@ -140,6 +157,20 @@
   </div>
   <label>Volumen <span class="val" id="v-volumen"></span></label>
   <input id="p-volumen" type="range" min="0" max="1" step="0.05" value="0.2">
+  </div>
+  <div id="sec-gnote" hidden style="margin-top:12px;opacity:.55;font-size:11px;line-height:1.4">En la guiada la energía, el color y el pulso los lleva el guion. El audio lo pones tú (auriculares): aquí no suena nada.</div>
+</div>
+<div id="guia" hidden>
+  <button id="g-start" type="button">Empieza</button>
+  <div id="g-run" hidden>
+    <div id="g-info"><span id="g-time">0:00</span><span id="g-ph"></span></div>
+    <div id="g-row">
+      <button id="g-m5" type="button" aria-label="Atrasar 5 segundos">−5 s</button>
+      <button id="g-pp" type="button" aria-label="Pausa">Pausa</button>
+      <button id="g-p5" type="button" aria-label="Adelantar 5 segundos">+5 s</button>
+      <button id="g-rs" type="button" aria-label="Reiniciar desde 0:00">Reiniciar</button>
+    </div>
+  </div>
 </div>
 <button id="vr" type="button" aria-label="Entrar en VR" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true">

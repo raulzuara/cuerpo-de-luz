@@ -26,6 +26,17 @@ Nada cambia solo: eliges y se queda fijo (el modo «Automático» de estados sig
 - **Energía**: Calma azul · Fusión violeta · Disolución · Luz blanca. **Color**: Del estilo, Azul, Violeta, Rosa, Dorado, Verde agua, Blanco (valen para cualquier estilo). **Tronco**: Energía sólida (volumen continuo, transparente, con ruido que asciende, fresnel suave y tono cambiante) o Solo partículas.
 - **Menú en VR**: mira hacia abajo y aparece un orbe discreto abajo a la izquierda (también unos segundos al entrar). Tócalo con el dedo índice unos 0,3 s, apúntalo con el rayo y pellizca/gatillo, o pulsa A/B/X/Y de los mandos. Se abre un panel flotante con pestañas **Espacio** y **Energía**; se maneja con el rayo (pellizco o gatillo) o tocando con el dedo. Se cierra con la ×, volviendo a pulsar A/B/X/Y o solo a los 30 s sin usarlo.
 - **Menú 2D** (escritorio/móvil): icono de arriba a la derecha, mismas secciones.
-- En el menú queda sitio para otro tipo de meditación («Otra · próximamente»).
+- Arriba del menú se elige el tipo: «Meditación personalizada» (todo lo anterior) o «Meditación guiada · Espacio de sanación» (ver abajo).
 - URL de prueba (no se guardan): `?scene=negro|universo|blanco|tonos`, `?color=azul|violeta|rosa|dorado|agua|blanco`, `?trunk=0`.
 - Calidad en VR: antialias, foveación 0, escala de framebuffer 1,2.
+
+## Meditación guiada · Espacio de sanación
+
+Segundo tipo de meditación: el cuerpo de energía sigue un **guion visual de 25:00** (14 fases, de la cabeza a los pies, esfera en el pecho, irradiación y cierre azul lapislázuli). El audio **no** va en la app: lo reproduces tú en tus auriculares y pulsas **Empieza** a la vez.
+
+- **Empieza**: botón grande en la pestaña «Guía» del menú VR (gatillo o A/X con mando; pellizco o toque con manos) y en la página 2D (barra inferior).
+- Reloj: tras Empieza hay `−5 s`, `Pausa/Seguir`, `+5 s` y `Reiniciar` (menú VR y barra 2D), y un lector discreto de tiempo junto al orbe. Teclado: `←/→` ±5 s, `Espacio` pausa/seguir.
+- Si te sales de la guiada (o cambias a personalizada) el reloj queda en pausa y puedes volver.
+- URL: `?med=guiada` fuerza el tipo; `?gt=SEGUNDOS` arranca pausado en ese punto (pruebas).
+- `guion-visual.js` contiene **solo** tiempos, regiones y parámetros visuales (sin audio, sin transcripción, sin frases del guía). Fases con nombres genéricos.
+- Limitaciones: la sincronía con el audio la pones tú (reloj, no análisis de sonido); el ciclo de respiración es libre (la guía no marca ritmo); espejos y drone desactivados en la guiada; el grupo de piernas/pies cuelga de la altura de pie del visor (sentado, los pies quedan «bajo el suelo»).
