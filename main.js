@@ -2,11 +2,10 @@
 // Sin build: se sirve tal cual. Pensado para el navegador de Meta Quest 1/2/3.
 import * as THREE from 'three';
 
-const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 /* ---------------------------------------------------------------- renderer */
-const canvas = $('c');
+const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(innerWidth, innerHeight, false);
@@ -209,46 +208,20 @@ const dustGeo = makeGeometry(DUST_N);
 const dustMat = makeMaterial({ alpha: 0.55, animate: 1, maxPx: 12 });
 const dustPts = makePoints(dustGeo, dustMat);
 
-/* --------------------------------------------------- etiqueta de texto (VR) */
-const labelCanvas = document.createElement('canvas');
-labelCanvas.width = 1024; labelCanvas.height = 256;
-const labelTex = new THREE.CanvasTexture(labelCanvas);
-const labelMat = new THREE.MeshBasicMaterial({ map: labelTex, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
-const label = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.225), labelMat);
-label.renderOrder = 20; label.frustumCulled = false; scene.add(label);
-let labelUntil = 0;
-function showLabel(title, sub, secs = 4) {
-  const ctx = labelCanvas.getContext('2d');
-  ctx.clearRect(0, 0, 1024, 256);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = '#8fb4ff'; ctx.shadowBlur = 22;
-  ctx.font = '600 84px system-ui, sans-serif'; ctx.fillText(title, 512, 120);
-  if (sub) { ctx.font = '400 44px system-ui, sans-serif'; ctx.globalAlpha = 0.75; ctx.fillText(sub, 512, 200); ctx.globalAlpha = 1; }
-  labelTex.needsUpdate = true;
-  labelUntil = clock.elapsedTime + secs;
-}
-
 /* ------------------------------------------------------- entrada / estados */
 const clock = new THREE.Clock();
-let lastSwitch = -10;
-const dotsEl = $('dots');
-STATES.forEach(() => { const d = document.createElement('div'); d.className = 'dot'; dotsEl.appendChild(d); });
-function refreshHud() {
-  [...dotsEl.children].forEach((d, i) => d.classList.toggle('on', i === stateIdx));
-  $('state').textContent = STATES[stateIdx].name;
-}
-function setState(i, announce = true) {
+const AUTO_SECS = 24;
+let lastSwitch = -10, nextAuto = AUTO_SECS;
+function setState(i) {
   stateIdx = (i + STATES.length) % STATES.length;
-  refreshHud();
-  if (announce) showLabel(STATES[stateIdx].name, `${stateIdx + 1} / ${STATES.length}`, 3.5);
+  nextAuto = clock.elapsedTime + AUTO_SECS;
 }
 function switchState(dir) {
   const now = clock.elapsedTime;
-  if (now - lastSwitch < 0.6) return; // antirrebote
+  if (now - lastSwitch < 0.6) return;
   lastSwitch = now;
   setState(stateIdx + dir);
 }
-$('next').addEventListener('click', () => switchState(1));
-$('prev').addEventListener('click', () => switchState(-1));
 addEventListener('keydown', (e) => {
   if (e.key >= '1' && e.key <= '4') setState(parseInt(e.key, 10) - 1);
   else if (e.key === 'ArrowRight' || e.key === ' ') switchState(1);
@@ -263,30 +236,75 @@ for (let i = 0; i < 2; i++) {
   scene.add(renderer.xr.getHand(i));
 }
 
-/* --------------------------------------------- cámara de vista previa (ratón) */
-const orbit = { az: 1.15, el: 0.10, r: 2.0, target: new THREE.Vector3(0, 1.25, -0.75) };
-let drag = null;
-canvas.addEventListener('pointerdown', (e) => { if (renderer.xr.isPresenting) return; drag = { x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture(e.pointerId); });
+/* --------------------------------------------- cámara de vista previa */
+const orbit = { az: 1.12, el: 0.10, r: 2.4, target: new THREE.Vector3(0, 1.22, -0.75), zoom: 1 };
+let drag = null, askedFullscreen = false;
+function tryFullscreen() {
+  if (askedFullscreen || renderer.xr.isPresenting) return;
+  askedFullscreen = true;
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen;
+  if (!req || document.fullscreenElement || document.webkitFullscreenElement) return;
+  try { const p = req.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (e) { /* iOS u otros no lo permiten */ }
+}
+canvas.addEventListener('pointerdown', (e) => {
+  if (renderer.xr.isPresenting) return;
+  if (e.pointerType === 'touch' || (window.matchMedia && matchMedia('(hover: none)').matches)) tryFullscreen();
+  drag = { x: e.clientX, y: e.clientY, moved: 0 };
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+});
 canvas.addEventListener('pointermove', (e) => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
-  orbit.az -= dx * 0.006; orbit.el = clamp(orbit.el + dy * 0.004, -0.5, 1.0);
+  orbit.az -= dx * 0.005; orbit.el = clamp(orbit.el + dy * 0.0035, -0.35, 0.7);
 });
-canvas.addEventListener('pointerup', () => { if (drag && drag.moved < 6) switchState(1); drag = null; });
-canvas.addEventListener('wheel', (e) => { orbit.r = clamp(orbit.r * (1 + Math.sign(e.deltaY) * 0.08), 1.2, 6); e.preventDefault(); }, { passive: false });
+canvas.addEventListener('pointerup', () => { if (drag && drag.moved < 8) switchState(1); drag = null; });
+canvas.addEventListener('pointercancel', () => { drag = null; });
+canvas.addEventListener('wheel', (e) => { orbit.zoom = clamp(orbit.zoom * (1 + Math.sign(e.deltaY) * 0.08), 0.7, 1.6); e.preventDefault(); }, { passive: false });
+function viewportSize() {
+  const vv = window.visualViewport;
+  return { w: Math.max(1, Math.round((vv && vv.width) || innerWidth)), h: Math.max(1, Math.round((vv && vv.height) || innerHeight)) };
+}
 function placePreviewCamera() {
-  const { az, el, r, target } = orbit;
-  camera.position.set(target.x + Math.sin(az) * Math.cos(el) * r, target.y + Math.sin(el) * r, target.z + Math.cos(az) * Math.cos(el) * r);
-  camera.lookAt(target);
-  // desplaza la escena hacia arriba para que los controles de abajo no la tapen
-  camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.13, innerWidth, innerHeight);
+  const time = clock.elapsedTime;
+  const mid = cur.mirrorDist * 0.5;
+  const want = new THREE.Vector3(0, 1.20, -mid);
+  orbit.target.lerp(want, 0.08);
+  const aspect = Math.max(camera.aspect || 1, 0.28);
+  const portrait = aspect < 0.86;
+  const az0 = portrait ? 0.62 : 1.12;
+  const az = az0 + (orbit.az - 1.12) + Math.sin(time * 0.06) * 0.18;
+  const el = orbit.el + (portrait ? 0.06 : 0) + Math.sin(time * 0.045 + 1.1) * 0.06;
+  const halfW = mid * Math.abs(Math.sin(az)) + 0.62;
+  const halfH = 1.02;
+  const vFov = camera.fov * Math.PI / 180;
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+  const fitH = halfH / Math.tan(vFov / 2);
+  const fitW = halfW / Math.tan(hFov / 2);
+  const contain = Math.max(fitH, fitW), cover = Math.min(fitH, fitW);
+  const mix = portrait ? 0.40 : 0.22;
+  const fit = (contain * (1 - mix) + cover * mix) * (portrait ? 0.92 : 1.00) * orbit.zoom;
+  orbit.r += (fit - orbit.r) * 0.08;
+  const r = orbit.r, t = orbit.target;
+  camera.position.set(t.x + Math.sin(az) * Math.cos(el) * r, t.y + Math.sin(el) * r, t.z + Math.cos(az) * Math.cos(el) * r);
+  camera.lookAt(t);
+  if (camera.view && camera.view.enabled) camera.clearViewOffset();
 }
 function onResize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  const { w, h } = viewportSize();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
 }
 addEventListener('resize', onResize);
+addEventListener('orientationchange', () => setTimeout(onResize, 80));
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', onResize);
+  visualViewport.addEventListener('scroll', onResize);
+}
+onResize();
 
 /* ------------------------------------------------ pose: cabeza y manos (VR) */
 const head = new THREE.Vector3(0, 1.6, 0), headRaw = new THREE.Vector3(0, 1.6, 0);
@@ -465,17 +483,6 @@ function updateMirror() {
   for (const o of [bodyPtsM, handPtsM, corePtsM]) { o.matrix.copy(m); o.matrixWorld.copy(m); o.matrixWorldNeedsUpdate = false; }
 }
 
-function updateLabel(time) {
-  const rem = labelUntil - time;
-  labelMat.opacity = clamp(rem, 0, 1);
-  label.visible = rem > 0;
-  if (!label.visible) return;
-  const fx = -Math.sin(bodyYaw), fz = -Math.cos(bodyYaw);
-  label.position.set(head.x + fx * 1.15, head.y - 0.32, head.z + fz * 1.15);
-  label.lookAt(head.x, head.y - 0.32, head.z);
-}
-
-let lastBreathText = '';
 function update(dt, time) {
   readPose(dt, time);
   stepParams(dt);
@@ -489,10 +496,8 @@ function update(dt, time) {
   updateHands(dt, time, ex);
   updateCores(dt, time, pulse);
   updateMirror();
-  updateLabel(time);
   dustGeo.setDrawRange(0, Math.floor(DUST_N * (0.5 + 0.5 * quality)));
-  const bt = Math.cos(time * Math.PI * 2 / 10) >= 0 ? 'inspira' : 'espira';
-  if (bt !== lastBreathText) { lastBreathText = bt; $('breath').textContent = bt; }
+  if (time >= nextAuto) switchState(1);
 }
 
 /* ------------------------------------------------------------ bucle y calidad */
@@ -500,7 +505,8 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const time = clock.elapsedTime;
   const presenting = renderer.xr.isPresenting;
-  if (!presenting) placePreviewCamera(); else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+  if (!presenting) placePreviewCamera();
+  else if (camera.view && camera.view.enabled) camera.clearViewOffset();
   let H = renderer.domElement.height || 1000;
   if (presenting) {
     try {
@@ -524,15 +530,19 @@ function frame() {
 }
 
 /* ------------------------------------------------------------------ WebXR */
-const enterBtn = $('enter'), msg = $('msg');
+const vrBtn = document.getElementById('vr');
 let xrSupported = false, currentSession = null;
-async function checkXR() {
-  if (!window.isSecureContext) { msg.textContent = 'VR necesita HTTPS: abre la página con https://'; return; }
-  if (!navigator.xr) { msg.textContent = 'Este navegador no ofrece WebXR. Ábrelo en el navegador de tus Quest.'; return; }
-  try { xrSupported = await navigator.xr.isSessionSupported('immersive-vr'); } catch (e) { xrSupported = false; }
-  msg.textContent = xrSupported ? '' : 'Aquí no hay VR disponible: es la vista previa. En las Quest, abre esta URL en su navegador.';
+function showVrBtn(on) {
+  if (!vrBtn) return;
+  vrBtn.hidden = !on;
+  vrBtn.style.display = on ? 'block' : 'none';
 }
-enterBtn.addEventListener('click', async () => {
+async function checkXR() {
+  if (!window.isSecureContext || !navigator.xr) { showVrBtn(false); return; }
+  try { xrSupported = await navigator.xr.isSessionSupported('immersive-vr'); } catch (e) { xrSupported = false; }
+  showVrBtn(xrSupported && !currentSession);
+}
+async function enterVR() {
   if (currentSession) { currentSession.end(); return; }
   if (!xrSupported) { await checkXR(); if (!xrSupported) return; }
   try {
@@ -541,27 +551,26 @@ enterBtn.addEventListener('click', async () => {
       session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
     } catch (e) { session = await navigator.xr.requestSession('immersive-vr'); }
     currentSession = session;
-    session.addEventListener('end', () => { currentSession = null; enterBtn.textContent = 'Entrar en VR'; $('hud').style.display = ''; body.init = false; });
+    showVrBtn(false);
+    session.addEventListener('end', () => { currentSession = null; body.init = false; showVrBtn(xrSupported); });
     try { await renderer.xr.setSession(session); }
     catch (e) { renderer.xr.setReferenceSpaceType('local'); await renderer.xr.setSession(session); }
-    body.init = false; // recolocar el cuerpo de luz sobre la posición real
-    enterBtn.textContent = 'Salir de VR';
-    showLabel('Respira', 'Gatillo o pellizco: cambiar estado', 7);
-  } catch (e) {
-    msg.textContent = 'No se pudo iniciar VR: ' + (e && e.message ? e.message : e);
-  }
-});
+    body.init = false;
+  } catch (e) { showVrBtn(xrSupported); }
+}
+if (vrBtn) {
+  vrBtn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); enterVR(); });
+  vrBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+}
 
 /* -------------------------------------------------------------------- inicio */
-refreshHud();
 checkXR();
-// precalentar la simulación 3 s para que la nube ya esté formada al abrir
 {
   const t0 = clock.elapsedTime;
   for (let i = 0; i < 180; i++) update(1 / 60, t0 + i / 60);
   const warm = parseFloat(params.get('warm') || '0');
   for (let i = 0; i < warm * 60; i++) update(1 / 60, t0 + 3 + i / 60);
+  nextAuto = clock.elapsedTime + AUTO_SECS;
 }
-if (params.get('hud') === '0') $('hud').style.display = 'none';
 renderer.setAnimationLoop(frame);
 window.__cuerpoLuz = { setState, STATES, get quality() { return quality; } };

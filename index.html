@@ -2,52 +2,46 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Cuerpo de luz · prototipo WebXR</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cuerpo de luz</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:,">
 <style>
-  html,body{margin:0;height:100%;background:#000;color:#dfe9ff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
-  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-  #hud{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;pointer-events:none;padding:max(20px,env(safe-area-inset-top)) 16px max(22px,env(safe-area-inset-bottom));box-sizing:border-box;text-align:center}
-  #hud>*{pointer-events:auto}
-  h1{margin:0;font-weight:300;letter-spacing:.18em;font-size:clamp(20px,4.5vw,34px);text-transform:uppercase;text-shadow:0 0 18px #6fa8ff}
-  .sub{margin:6px 0 0;opacity:.6;font-size:14px;letter-spacing:.06em}
-  #bottom{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%}
-  #enter{font:600 clamp(20px,5vw,30px) system-ui,sans-serif;letter-spacing:.08em;color:#fff;border:2px solid rgba(160,200,255,.9);background:radial-gradient(ellipse at 50% 40%,rgba(120,150,255,.55),rgba(80,40,160,.35));border-radius:999px;padding:20px 54px;cursor:pointer;box-shadow:0 0 36px rgba(110,160,255,.55),inset 0 0 22px rgba(160,120,255,.35);text-shadow:0 0 12px #9bf}
-  #enter:active{transform:scale(.97)}
-  #row{display:flex;gap:10px;align-items:center;justify-content:center}
-  .btn{font:500 16px system-ui,sans-serif;color:#dfe9ff;background:rgba(20,26,50,.7);border:1px solid rgba(160,190,255,.45);border-radius:12px;padding:12px 18px;cursor:pointer}
-  .btn:active{background:rgba(70,90,160,.7)}
-  #dots{display:flex;gap:8px}
-  .dot{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.22);transition:all .4s}
-  .dot.on{background:#fff;box-shadow:0 0 12px #8cf;transform:scale(1.25)}
-  #state{font-size:18px;letter-spacing:.14em;text-transform:uppercase;min-height:24px;text-shadow:0 0 12px #79f}
-  #breath{opacity:.65;font-size:15px;letter-spacing:.2em;min-height:20px}
-  #msg{max-width:560px;font-size:14px;line-height:1.45;color:#ffd7a8;min-height:20px}
-  .hint{opacity:.5;font-size:13px}
+  html,body{
+    margin:0;padding:0;width:100%;height:100%;height:100svh;height:100dvh;
+    background:#000;overflow:hidden;touch-action:none;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+  }
+  canvas{
+    position:fixed;inset:0;width:100%;height:100%;height:100svh;height:100dvh;
+    display:block;touch-action:none;border:0;
+  }
+  #vr{
+    display:none;position:fixed;z-index:2;
+    right:max(14px, env(safe-area-inset-right));
+    bottom:max(14px, env(safe-area-inset-bottom));
+    width:44px;height:44px;padding:0;margin:0;border:0;border-radius:50%;
+    background:rgba(255,255,255,.12);cursor:pointer;opacity:.42;
+    -webkit-tap-highlight-color:transparent;
+  }
+  #vr:hover{opacity:.7}
+  #vr:active{opacity:.9;transform:scale(.96)}
+  #vr svg{display:block;width:24px;height:24px;margin:10px;fill:none;stroke:#fff;stroke-width:1.6;stroke-linejoin:round;opacity:.9}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud">
-  <div>
-    <h1>Cuerpo de luz</h1>
-    <p class="sub">Prototipo WebXR · paso 1 · una persona</p>
-  </div>
-  <div id="bottom">
-    <div id="state"></div>
-    <div id="breath"></div>
-    <div id="msg"></div>
-    <button id="enter" type="button">Entrar en VR</button>
-    <div id="row">
-      <button class="btn" id="prev" type="button" aria-label="Estado anterior">◀</button>
-      <div id="dots"></div>
-      <button class="btn" id="next" type="button">Cambiar estado ▶</button>
-    </div>
-    <div class="hint">Vista previa: arrastra para girar · toca el lienzo o teclas 1–4 para cambiar estado</div>
-  </div>
-</div>
+<button id="vr" type="button" aria-label="Entrar en VR" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="2.5" y="7" width="19" height="11" rx="3.2"/>
+    <path d="M8.2 18v1.6M15.8 18v1.6M12 7V5.4"/>
+    <circle cx="8.2" cy="12.4" r="2.1"/>
+    <circle cx="15.8" cy="12.4" r="2.1"/>
+  </svg>
+</button>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script type="module" src="./main.js"></script>
 </body>
