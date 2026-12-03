@@ -32,8 +32,8 @@ renderer.setSize(innerWidth, innerHeight, false);
 renderer.setClearColor(0x000000, 1);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
-renderer.xr.setFoveation(0.5);            // foveación media: laterales menos borrosos
-renderer.xr.setFramebufferScaleFactor(1.0);  // resolución nativa de las gafas
+renderer.xr.setFoveation(0);              // sin foveación: laterales nítidos
+renderer.xr.setFramebufferScaleFactor(1.2);  // 120 % de la nativa (supermuestreo)
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
