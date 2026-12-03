@@ -8,7 +8,8 @@ Cuerpo de energía en realidad virtual para Meta Quest 1/2/3, hecho con three.js
 - 4 estados: Calma azul · Fusión violeta (el reflejo se funde contigo) · Disolución (se expande y se desvanece) · Luz blanca.
 - Mandos o seguimiento de manos. Gatillo o pellizco: siguiente estado · botón lateral (agarre): anterior.
 - En escritorio y móvil: pantalla completa, solo los efectos. Ritmo lento (~0,4×) por defecto. Cambia de estado sola cada 40 s, o fíjalo en el menú. Un toque o clic (fuera del menú) avanza al siguiente. En el móvil, el primer toque intenta el modo de pantalla completa.
-- Icono discreto arriba a la derecha (distinto del de VR): abre un menú 2D para estado (Automático o uno de los 4 fijo), velocidad, brillo, pulso, espacio entre cuerpos y densidad de partículas. Al cerrarlo solo quedan los efectos y el icono. Las preferencias se guardan en el navegador. En VR el menú no aparece y los mandos siguen igual.
+- Icono discreto arriba a la derecha (distinto del de VR): abre un menú 2D para estado (Automático o uno de los 4 fijo), velocidad, brillo, pulso, espacio entre cuerpos, densidad de partículas y sonido (on/off y volumen). Al cerrarlo solo quedan los efectos y el icono. Las preferencias se guardan en el navegador. En VR el menú no aparece y los mandos siguen igual.
+- Un tono grave (drone de ~61 Hz con armónicos suaves) sale del núcleo del pecho, con audio espacial HRTF: volumen y filtro respiran con el pulso. El volumen es bajo por defecto y entra en un fundido de unos 3,6 s. Arranca con el primer toque, clic o al entrar en VR (el navegador lo exige); no añade texto en pantalla.
 - En Quest, un icono discreto (sin letras) inicia la sesión VR si el navegador lo permite.
 
 Parámetros útiles en la URL: `?state=0..3` (estado inicial).

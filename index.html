@@ -103,6 +103,13 @@
   <input id="p-espacio" type="range" min="0.6" max="1.8" step="0.05" value="1">
   <label>Densidad <span class="val" id="v-densidad"></span></label>
   <input id="p-densidad" type="range" min="0.5" max="1.2" step="0.05" value="1">
+  <label>Sonido</label>
+  <div class="opts" id="opt-sound">
+    <button type="button" data-sound="on" aria-pressed="true">Encendido</button>
+    <button type="button" data-sound="off">Apagado</button>
+  </div>
+  <label>Volumen <span class="val" id="v-volumen"></span></label>
+  <input id="p-volumen" type="range" min="0" max="1" step="0.05" value="0.2">
 </div>
 <button id="vr" type="button" aria-label="Entrar en VR" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true">

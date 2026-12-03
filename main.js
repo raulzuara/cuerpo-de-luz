@@ -6,7 +6,7 @@ const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const prefs = { mode: 'auto', speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1 };
+const prefs = { mode: 'auto', speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2 };
 try {
   const raw = JSON.parse(localStorage.getItem(STORE) || 'null');
   if (raw && typeof raw === 'object') Object.assign(prefs, raw);
@@ -16,6 +16,9 @@ prefs.pulse = Math.min(8, Math.max(4, +prefs.pulse || 4));
 prefs.brightness = Math.min(1.4, Math.max(0.4, +prefs.brightness || 1));
 prefs.space = Math.min(1.8, Math.max(0.6, +prefs.space || 1));
 prefs.density = Math.min(1.2, Math.max(0.5, +prefs.density || 1));
+prefs.volume = Math.min(1, Math.max(0, prefs.volume == null ? 0.2 : +prefs.volume));
+if (Number.isNaN(prefs.volume)) prefs.volume = 0.2;
+prefs.sound = prefs.sound !== false && prefs.sound !== 0 && prefs.sound !== 'off';
 if (prefs.mode !== 'auto') prefs.mode = String(Math.max(0, Math.min(3, parseInt(prefs.mode, 10) || 0)));
 function savePrefs() { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch (e) {} }
 function motion() { return SPEED[prefs.speed] || 0.4; }
@@ -549,6 +552,7 @@ function frame() {
   }
   shared.uH.value = H;
   update(dt, time);
+  audio.update(time);
   renderer.render(scene, camera);
   // calidad adaptativa en VR: si baja de ~65 fps, reduce partículas hasta un 50 %
   if (presenting) {
@@ -576,6 +580,7 @@ async function checkXR() {
   showVrBtn(xrSupported && !currentSession);
 }
 async function enterVR() {
+  unlockAudio();
   if (currentSession) { currentSession.end(); return; }
   if (!xrSupported) { await checkXR(); if (!xrSupported) return; }
   try {
@@ -596,6 +601,156 @@ if (vrBtn) {
   vrBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
 }
 
+
+/* ----------------------------------------------------------- audio espacial */
+const audio = (() => {
+  const FADE = 3.6;
+  const MASTER = 0.16;
+  let ctx, panner, filter, fadeGain, breathGain, master, started = false, failed = false;
+
+  function ok() { return !!(window.AudioContext || window.webkitAudioContext); }
+
+  function setP(param, v, t) {
+    if (!param || !ctx) return;
+    const now = ctx.currentTime;
+    try {
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(Number.isFinite(param.value) ? param.value : v, now);
+      if (t > 0) param.linearRampToValueAtTime(v, now + t);
+    } catch (e) { try { param.value = v; } catch (err) {} }
+  }
+
+  function write3(ax, ay, az, x, y, z) {
+    try { ax.value = x; ay.value = y; az.value = z; } catch (e) {}
+  }
+  function setListener() {
+    if (!ctx || !panner) return;
+    let cam = camera;
+    try { if (renderer.xr.isPresenting) cam = renderer.xr.getCamera(camera); } catch (e) {}
+    try { cam.updateMatrixWorld(true); } catch (e) {}
+    const e = cam.matrixWorld.elements;
+    const lx = e[12], ly = e[13], lz = e[14];
+    const fx = -e[8], fy = -e[9], fz = -e[10];
+    const ux = e[4], uy = e[5], uz = e[6];
+    const L = ctx.listener;
+    try {
+      if (L.positionX) write3(L.positionX, L.positionY, L.positionZ, lx, ly, lz);
+      if (L.forwardX) { write3(L.forwardX, L.forwardY, L.forwardZ, fx, fy, fz); write3(L.upX, L.upY, L.upZ, ux, uy, uz); }
+      if (L.setPosition) L.setPosition(lx, ly, lz);
+      if (L.setOrientation) L.setOrientation(fx, fy, fz, ux, uy, uz);
+    } catch (err) {}
+    try {
+      const x = chestSmooth.x, y = chestSmooth.y, z = chestSmooth.z;
+      if (panner.positionX) write3(panner.positionX, panner.positionY, panner.positionZ, x, y, z);
+      if (panner.setPosition) panner.setPosition(x, y, z);
+    } catch (err) {}
+  }
+
+  function applyMute(sec) {
+    if (!master) return;
+    const on = prefs.sound !== false && prefs.volume > 0;
+    setP(master.gain, on ? MASTER * prefs.volume : 0, sec);
+  }
+
+  function build() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    const sum = ctx.createGain(); sum.gain.value = 1;
+    // Drone grave (sines, 55–80 Hz + armónicos suaves). Evita diente/cuadrada (zumbido).
+    const specs = [
+      { f: 61.2, g: 1.00 },
+      { f: 122.4, g: 0.18 },
+      { f: 183.6, g: 0.055 },
+      { f: 91.8, g: 0.035 },
+    ];
+    for (const s of specs) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = s.f;
+      const g = ctx.createGain();
+      g.gain.value = s.g;
+      o.connect(g); g.connect(sum);
+      o.start();
+    }
+    const hip = ctx.createBiquadFilter();
+    hip.type = 'highpass'; hip.frequency.value = 32; hip.Q.value = 0.5;
+    filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 200; filter.Q.value = 0.62;
+    const air = ctx.createBiquadFilter();
+    air.type = 'lowpass'; air.frequency.value = 620; air.Q.value = 0.45;
+    breathGain = ctx.createGain(); breathGain.gain.value = 0.7;
+    fadeGain = ctx.createGain(); fadeGain.gain.value = 0;
+    master = ctx.createGain(); master.gain.value = 0;
+    panner = ctx.createPanner();
+    try { panner.panningModel = 'HRTF'; } catch (e) { panner.panningModel = 'equalpower'; }
+    panner.distanceModel = 'inverse';
+    panner.refDistance = 0.4;
+    panner.maxDistance = 12;
+    panner.rolloffFactor = 0.85;
+    panner.coneInnerAngle = 360;
+    panner.coneOuterAngle = 360;
+    sum.connect(hip); hip.connect(filter); filter.connect(air);
+    air.connect(breathGain); breathGain.connect(fadeGain); fadeGain.connect(master);
+    master.connect(panner); panner.connect(ctx.destination);
+  }
+
+  function arm() {
+    if (failed) return;
+    if (started) {
+      if (ctx && ctx.state === 'suspended') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+      return;
+    }
+    if (!ok()) { failed = true; return; }
+    try {
+      build();
+      started = true;
+      const p = ctx.resume(); if (p && p.catch) p.catch(() => {});
+      const now = ctx.currentTime;
+      fadeGain.gain.cancelScheduledValues(now);
+      fadeGain.gain.setValueAtTime(0, now);
+      fadeGain.gain.linearRampToValueAtTime(1, now + FADE);
+      applyMute(0.02);
+    } catch (e) { failed = true; ctx = null; }
+  }
+
+  let lastTime = 0;
+  function update(time) {
+    lastTime = time;
+    if (!started || failed || !ctx) return;
+    try {
+      const breath = 0.5 + 0.5 * Math.sin(time * Math.PI * 2 * (prefs.pulse / 60));
+      breathGain.gain.value = 0.52 + 0.48 * breath;
+      filter.frequency.value = 145 + 255 * breath;
+      setListener();
+    } catch (e) {}
+  }
+
+  return {
+    arm, update,
+    applyPrefs() { try { applyMute(0.18); } catch (e) {} },
+    get started() { return started; },
+    get failed() { return failed; },
+    get state() { return ctx ? ctx.state : (failed ? 'failed' : 'idle'); },
+    get panningModel() { return panner ? panner.panningModel : ''; },
+    get filterHz() { return filter ? filter.frequency.value : 0; },
+    get breath() { return breathGain ? breathGain.gain.value : 0; },
+    get fade() { return fadeGain ? fadeGain.gain.value : 0; },
+    get master() { return master ? master.gain.value : 0; },
+    get time() { return lastTime; },
+    get pannerPos() {
+      return panner && panner.positionX ? [panner.positionX.value, panner.positionY.value, panner.positionZ.value] : null;
+    },
+    get listenerPos() {
+      const L = ctx && ctx.listener;
+      return L && L.positionX ? [L.positionX.value, L.positionY.value, L.positionZ.value] : null;
+    },
+  };
+})();
+function unlockAudio() { try { audio.arm(); } catch (e) {} }
+window.addEventListener('pointerdown', unlockAudio, { capture: true });
+window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+window.addEventListener('keydown', unlockAudio, { capture: true });
+
 /* ------------------------------------------------------------------ menú 2D */
 const ui = (() => {
   const gear = document.getElementById('gear');
@@ -604,6 +759,7 @@ const ui = (() => {
   const pu = document.getElementById('p-pulso');
   const es = document.getElementById('p-espacio');
   const de = document.getElementById('p-densidad');
+  const vo = document.getElementById('p-volumen');
   let open = false, presenting = false;
   function setPressed(root, attr, val) {
     root.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.getAttribute(attr) === val ? 'true' : 'false'));
@@ -613,11 +769,14 @@ const ui = (() => {
     document.getElementById('v-pulso').textContent = prefs.pulse.toFixed(1).replace('.', ',') + ' / min';
     document.getElementById('v-espacio').textContent = prefs.space.toFixed(2).replace('.', ',');
     document.getElementById('v-densidad').textContent = prefs.density.toFixed(2).replace('.', ',');
+    document.getElementById('v-volumen').textContent = prefs.volume.toFixed(2).replace('.', ',');
   }
   function sync() {
     setPressed(document.getElementById('opt-mode'), 'data-mode', String(prefs.mode));
     setPressed(document.getElementById('opt-speed'), 'data-speed', prefs.speed);
+    setPressed(document.getElementById('opt-sound'), 'data-sound', prefs.sound ? 'on' : 'off');
     br.value = prefs.brightness; pu.value = prefs.pulse; es.value = prefs.space; de.value = prefs.density;
+    vo.value = prefs.volume;
     label();
   }
   function setOpen(v) {
@@ -650,6 +809,12 @@ const ui = (() => {
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
   };
   slide(br, 'brightness'); slide(pu, 'pulse'); slide(es, 'space'); slide(de, 'density');
+  slide(vo, 'volume', () => audio.applyPrefs());
+  document.getElementById('opt-sound').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-sound]'); if (!b) return;
+    prefs.sound = b.getAttribute('data-sound') !== 'off';
+    unlockAudio(); audio.applyPrefs(); savePrefs(); sync();
+  });
   sync();
   if (prefs.mode !== 'auto') { setState(parseInt(prefs.mode, 10)); snapParams(); }
   return {
@@ -675,4 +840,4 @@ checkXR();
   nextAuto = clock.elapsedTime + AUTO_SECS;
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { setState, STATES, prefs, ui, get quality() { return quality; } };
+window.__cuerpoLuz = { setState, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
