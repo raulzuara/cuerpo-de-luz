@@ -32,7 +32,7 @@ renderer.setSize(innerWidth, innerHeight, false);
 renderer.setClearColor(0x000000, 1);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
-renderer.xr.setFoveation(1);              // máxima foveación: ahorra relleno en Quest
+renderer.xr.setFoveation(0.5);            // foveación media: laterales menos borrosos
 renderer.xr.setFramebufferScaleFactor(0.85); // los brillos suaves no necesitan resolución nativa
 
 const scene = new THREE.Scene();
