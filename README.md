@@ -15,3 +15,5 @@ Parámetros útiles en la URL: `?state=0..3` (estado inicial).
 Prototipo de investigación inspirado en la estética «numadélica» descrita en la literatura del IRL (Glowacki et al.).
 No es un producto clínico ni sustituye acompañamiento profesional.
 three.js r170 (MIT) incluido en `vendor/`.
+
+- En el iPhone, Safari no tiene pantalla completa: pulsa Compartir y «Añadir a pantalla de inicio». Al abrirla desde ahí se ve como una app, a toda la pantalla.
