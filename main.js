@@ -4,6 +4,23 @@ import * as THREE from 'three';
 
 const params = new URLSearchParams(location.search);
 
+const STORE = 'cuerpo-de-luz';
+const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
+const prefs = { mode: 'auto', speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1 };
+try {
+  const raw = JSON.parse(localStorage.getItem(STORE) || 'null');
+  if (raw && typeof raw === 'object') Object.assign(prefs, raw);
+} catch (e) {}
+prefs.speed = SPEED[prefs.speed] ? prefs.speed : 'lento';
+prefs.pulse = Math.min(8, Math.max(4, +prefs.pulse || 4));
+prefs.brightness = Math.min(1.4, Math.max(0.4, +prefs.brightness || 1));
+prefs.space = Math.min(1.8, Math.max(0.6, +prefs.space || 1));
+prefs.density = Math.min(1.2, Math.max(0.5, +prefs.density || 1));
+if (prefs.mode !== 'auto') prefs.mode = String(Math.max(0, Math.min(3, parseInt(prefs.mode, 10) || 0)));
+function savePrefs() { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch (e) {} }
+function motion() { return SPEED[prefs.speed] || 0.4; }
+function mt(t) { return t * motion(); }
+
 /* ---------------------------------------------------------------- renderer */
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -23,15 +40,15 @@ const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 6
 const C = (h) => new THREE.Color(h);
 const STATES = [
   { name: 'Calma azul',      pal: [C(0x22d3ff), C(0x3b6bff), C(0x6ff3ff)], mirrorDist: 1.5,  spread: 1.0,  handRate: 1.0, coreScale: 1.0, white: 0.00, dissolve: 0, dust: 1.0, alpha: 1.0, lag: 1.0 },
-  { name: 'Fusión violeta',  pal: [C(0x9a4dff), C(0xff4fd8), C(0x35c8ff)], mirrorDist: 0.10, spread: 1.05, handRate: 1.3, coreScale: 1.25, white: 0.05, dissolve: 0, dust: 1.2, alpha: 1.1, lag: 0.8 },
-  { name: 'Disolución',      pal: [C(0xff7ab8), C(0x9a4dff), C(0x35c8ff)], mirrorDist: 1.9,  spread: 1.0,  handRate: 1.7, coreScale: 0.9, white: 0.00, dissolve: 1, dust: 1.8, alpha: 1.4, lag: 0.6 },
-  { name: 'Luz blanca',      pal: [C(0xffffff), C(0xcfe6ff), C(0xffe3fb)], mirrorDist: 0.10, spread: 0.85, handRate: 1.2, coreScale: 1.8, white: 0.55, dissolve: 0, dust: 1.4, alpha: 0.6, lag: 1.0 },
+  { name: 'Fusión violeta',  pal: [C(0x9a4dff), C(0xff4fd8), C(0x35c8ff)], mirrorDist: 0.10, spread: 1.05, handRate: 1.3, coreScale: 1.05, white: 0.02, dissolve: 0, dust: 1.0, alpha: 0.95, lag: 0.8 },
+  { name: 'Disolución',      pal: [C(0xff7ab8), C(0x9a4dff), C(0x35c8ff)], mirrorDist: 1.9,  spread: 1.0,  handRate: 1.7, coreScale: 0.85, white: 0.00, dissolve: 1, dust: 1.4, alpha: 1.0, lag: 0.6 },
+  { name: 'Luz blanca',      pal: [C(0xffffff), C(0xcfe6ff), C(0xffe3fb)], mirrorDist: 0.10, spread: 0.85, handRate: 1.2, coreScale: 1.0, white: 0.14, dissolve: 0, dust: 1.0, alpha: 0.5, lag: 1.0 },
 ];
 const cur = {
   mirrorDist: 1.5, spread: 1, handRate: 1, coreScale: 1, white: 0, dissolve: 0, dust: 1, alpha: 1, lag: 1,
   c0: new THREE.Color(0x22d3ff), c1: new THREE.Color(0x3b6bff), c2: new THREE.Color(0x6ff3ff),
 };
-let stateIdx = Math.max(0, Math.min(3, parseInt(params.get('state') || '0', 10) || 0));
+let stateIdx = Math.max(0, Math.min(3, parseInt(params.get('state') || (prefs.mode === 'auto' ? '0' : prefs.mode), 10) || 0));
 const NUM_KEYS = ['mirrorDist', 'spread', 'handRate', 'coreScale', 'white', 'dissolve', 'dust', 'alpha', 'lag'];
 function snapParams() {
   const s = STATES[stateIdx];
@@ -40,7 +57,7 @@ function snapParams() {
 }
 function stepParams(dt) {
   const s = STATES[stateIdx];
-  const k = 1 - Math.exp(-dt / 0.9);
+  const k = 1 - Math.exp(-dt / 2.0);
   for (const key of NUM_KEYS) cur[key] += (s[key] - cur[key]) * k;
   cur.c0.lerp(s.pal[0], k); cur.c1.lerp(s.pal[1], k); cur.c2.lerp(s.pal[2], k);
 }
@@ -56,7 +73,7 @@ void main(){
   vec3 p = position; float tw = 1.0;
   if (uAnimate > 0.5) {
     p += vec3(sin(uTime*0.11 + aSeed*6.283), sin(uTime*0.09 + aSeed*17.0), cos(uTime*0.10 + aSeed*11.0)) * 0.25;
-    tw = 0.55 + 0.45*sin(uTime*(0.6 + aSeed*1.2) + aSeed*50.0);
+    tw = 0.7 + 0.3*sin(uTime*(0.6 + aSeed*1.2) + aSeed*50.0);
   }
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -67,22 +84,26 @@ void main(){
   float sz = aSize * uPulse * (1.0 + aAge*uGrow) * projectionMatrix[1][1] * uH * 0.5 / w;
   gl_PointSize = clamp(sz, 1.0, uMaxPx);
   vec3 c = aMix < 0.5 ? mix(uC0, uC1, aMix*2.0) : mix(uC1, uC2, aMix*2.0 - 1.0);
-  c = mix(c, vec3(1.0), clamp(max(aWhite, uWhite), 0.0, 1.0));
+  c = mix(c, vec3(1.0), clamp(max(aWhite, uWhite), 0.0, 1.0) * 0.7);
   vCol = c * uTint;
 }`;
 const FRAG = /* glsl */`
 precision mediump float;
+uniform float uSoft;
 varying vec3 vCol; varying float vA;
 void main(){
   vec2 d = gl_PointCoord - 0.5;
   float r = length(d) * 2.0;
   if (r > 1.0) discard;
   float a = (1.0 - r); a *= a; a *= (1.0 - 0.35*r);
-  gl_FragColor = vec4(vCol, a * vA);
+  a *= vA;
+  vec3 c = vCol * a;
+  c = c / (vec3(1.0) + c * uSoft);
+  gl_FragColor = vec4(c, 1.0);
 }`;
 
 const shared = {
-  uH: { value: 1400 }, uTime: { value: 0 }, uWhite: { value: 0 },
+  uH: { value: 1400 }, uTime: { value: 0 }, uWhite: { value: 0 }, uSoft: { value: 1.3 },
   uC0: { value: cur.c0 }, uC1: { value: cur.c1 }, uC2: { value: cur.c2 },
 };
 function makeMaterial(o = {}) {
@@ -94,7 +115,9 @@ function makeMaterial(o = {}) {
       uAnimate: { value: o.animate ?? 0 }, uPulse: { value: 1 }, uMaxPx: { value: o.maxPx ?? 120 },
     },
     vertexShader: VERT, fragmentShader: FRAG,
-    transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+    transparent: true, depthTest: false, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
   });
 }
 function makeGeometry(n) {
@@ -183,13 +206,13 @@ const coreGeo = makeGeometry(CORE_N);
 {
   const A = coreGeo.attributes;
   //          tamaño(m)  alfa  blancura  mix
-  const spec = [[0.085, 1.00, 1.0, 0.0], [0.28, 0.80, 0.60, 0.3], [0.75, 0.28, 0.18, 0.55],
-                [0.030, 1.00, 1.0, 0.0], [0.11, 0.42, 0.40, 0.8], [0.030, 1.00, 1.0, 0.0], [0.11, 0.42, 0.40, 0.2]];
+  const spec = [[0.072, 0.90, 0.70, 0.0], [0.22, 0.62, 0.32, 0.3], [0.52, 0.20, 0.08, 0.5],
+                [0.028, 0.88, 0.65, 0.0], [0.09, 0.32, 0.20, 0.8], [0.028, 0.88, 0.65, 0.0], [0.09, 0.32, 0.20, 0.2]];
   spec.forEach((s, i) => { A.aSize.array[i] = s[0]; A.aAge.array[i] = 1 - s[1]; A.aWhite.array[i] = s[2]; A.aMix.array[i] = s[3]; A.aSeed.array[i] = 0.5; });
 }
-const coreMat = makeMaterial({ alpha: 0.95, maxPx: 220 });
+const coreMat = makeMaterial({ alpha: 0.7, maxPx: 160 });
 const corePts = makePoints(coreGeo, coreMat);
-const coreMatM = makeMaterial({ alpha: 0.85, maxPx: 220 });
+const coreMatM = makeMaterial({ alpha: 0.6, maxPx: 160 });
 coreMatM.uniforms.uTint.value.setRGB(0.9, 0.94, 1.0);
 const corePtsM = makePoints(coreGeo, coreMatM);
 corePtsM.matrixAutoUpdate = false;
@@ -210,13 +233,14 @@ const dustPts = makePoints(dustGeo, dustMat);
 
 /* ------------------------------------------------------- entrada / estados */
 const clock = new THREE.Clock();
-const AUTO_SECS = 24;
+const AUTO_SECS = 40;
 let lastSwitch = -10, nextAuto = AUTO_SECS;
 function setState(i) {
   stateIdx = (i + STATES.length) % STATES.length;
   nextAuto = clock.elapsedTime + AUTO_SECS;
 }
 function switchState(dir) {
+  if (prefs.mode !== 'auto' && !renderer.xr.isPresenting) return;
   const now = clock.elapsedTime;
   if (now - lastSwitch < 0.6) return;
   lastSwitch = now;
@@ -249,6 +273,7 @@ function tryFullscreen() {
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (renderer.xr.isPresenting) return;
+  if (ui && ui.open) { ui.setOpen(false); drag = { x: e.clientX, y: e.clientY, moved: 0, ignore: true }; return; }
   if (e.pointerType === 'touch' || (window.matchMedia && matchMedia('(hover: none)').matches)) tryFullscreen();
   drag = { x: e.clientX, y: e.clientY, moved: 0 };
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
@@ -259,7 +284,7 @@ canvas.addEventListener('pointermove', (e) => {
   drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
   orbit.az -= dx * 0.005; orbit.el = clamp(orbit.el + dy * 0.0035, -0.35, 0.7);
 });
-canvas.addEventListener('pointerup', () => { if (drag && drag.moved < 8) switchState(1); drag = null; });
+canvas.addEventListener('pointerup', () => { if (drag && !drag.ignore && drag.moved < 8) switchState(1); drag = null; });
 canvas.addEventListener('pointercancel', () => { drag = null; });
 canvas.addEventListener('wheel', (e) => { orbit.zoom = clamp(orbit.zoom * (1 + Math.sign(e.deltaY) * 0.08), 0.7, 1.6); e.preventDefault(); }, { passive: false });
 function viewportSize() {
@@ -268,14 +293,15 @@ function viewportSize() {
 }
 function placePreviewCamera() {
   const time = clock.elapsedTime;
-  const mid = cur.mirrorDist * 0.5;
+  const mid = cur.mirrorDist * 0.5 * prefs.space;
   const want = new THREE.Vector3(0, 1.20, -mid);
   orbit.target.lerp(want, 0.08);
   const aspect = Math.max(camera.aspect || 1, 0.28);
   const portrait = aspect < 0.86;
   const az0 = portrait ? 0.62 : 1.12;
-  const az = az0 + (orbit.az - 1.12) + Math.sin(time * 0.06) * 0.18;
-  const el = orbit.el + (portrait ? 0.06 : 0) + Math.sin(time * 0.045 + 1.1) * 0.06;
+  const tm = mt(time);
+  const az = az0 + (orbit.az - 1.12) + Math.sin(tm * 0.06) * 0.18;
+  const el = orbit.el + (portrait ? 0.06 : 0) + Math.sin(tm * 0.045 + 1.1) * 0.06;
   const halfW = mid * Math.abs(Math.sin(az)) + 0.62;
   const halfH = 1.02;
   const vFov = camera.fov * Math.PI / 180;
@@ -365,10 +391,11 @@ function readPose(dt, time) {
     }
   } else {
     // vista previa de escritorio: persona simulada que respira y mueve las manos
-    head.set(Math.sin(time * 0.31) * 0.03, 1.6 + Math.sin(time * 0.5) * 0.015, 0);
+    const t = mt(time);
+    head.set(Math.sin(t * 0.31) * 0.03, 1.6 + Math.sin(t * 0.5) * 0.015, 0);
     yaw = 0;
-    handP[0].set(-0.28 + 0.18 * Math.sin(time * 0.7), 1.12 + 0.22 * Math.sin(time * 0.5 + 1.0), -0.32 - 0.16 * Math.cos(time * 0.6));
-    handP[1].set(0.28 + 0.18 * Math.sin(time * 0.62 + 2.0), 1.12 + 0.22 * Math.sin(time * 0.46 + 3.0), -0.32 - 0.16 * Math.cos(time * 0.55 + 1.0));
+    handP[0].set(-0.28 + 0.18 * Math.sin(t * 0.7), 1.12 + 0.22 * Math.sin(t * 0.5 + 1.0), -0.32 - 0.16 * Math.cos(t * 0.6));
+    handP[1].set(0.28 + 0.18 * Math.sin(t * 0.62 + 2.0), 1.12 + 0.22 * Math.sin(t * 0.46 + 3.0), -0.32 - 0.16 * Math.cos(t * 0.55 + 1.0));
     handOn[0] = handOn[1] = true;
   }
   for (let s = 0; s < 2; s++) {
@@ -389,7 +416,7 @@ function updateBody(dt, time, ex) {
   const S = cur.spread * (1 + 5.0 * ex);
   const amp = 0.02 + 0.11 * ex;
   const lagBase = cur.lag;
-  const n = Math.floor(body.n * quality);
+  const n = Math.floor(body.n * quality * Math.min(1, prefs.density));
   for (let i = 0; i < n; i++) {
     const g = body.g[i], b = i * 3, sd = body.seed[i];
     let tx, ty, tz;
@@ -402,7 +429,7 @@ function updateBody(dt, time, ex) {
       tx = shx + (h.x - shx) * t + body.base[b]; ty = shy + (h.y - shy) * t + body.base[b + 1]; tz = shz + (h.z - shz) * t + body.base[b + 2];
     }
     tx = cx + (tx - cx) * S; ty = cy + (ty - cy) * S; tz = cz + (tz - cz) * S;
-    const f1 = time * (0.5 + sd * 0.8) + sd * 40;
+    const f1 = mt(time) * (0.5 + sd * 0.8) + sd * 40;
     tx += Math.sin(f1) * amp; ty += Math.sin(f1 * 1.3 + 1.7) * amp; tz += Math.sin(f1 * 0.9 + 3.1) * amp;
     if (!body.init) { A[b] = tx; A[b + 1] = ty; A[b + 2] = tz; }
     else {
@@ -445,7 +472,8 @@ function updateHands(dt, time, ex) {
     const b = i * 3;
     const px = P[b], py = P[b + 1], pz = P[b + 2];
     let vx = hands.vel[b], vy = hands.vel[b + 1], vz = hands.vel[b + 2];
-    vx += Math.sin(py * 4 + time * 1.1 + i) * 0.25 * dt; vy += Math.sin(pz * 4 + time * 1.3 + i * 0.7) * 0.25 * dt; vz += Math.sin(px * 4 + time * 0.9 + i * 1.3) * 0.25 * dt;
+    const tw = mt(time);
+    vx += Math.sin(py * 4 + tw * 1.1 + i) * 0.25 * dt; vy += Math.sin(pz * 4 + tw * 1.3 + i * 0.7) * 0.25 * dt; vz += Math.sin(px * 4 + tw * 0.9 + i * 1.3) * 0.25 * dt;
     if (ex > 0.001) { vx += (px - ccx) * 0.5 * ex * dt; vy += (py - ccy) * 0.5 * ex * dt; vz += (pz - ccz) * 0.5 * ex * dt; }
     vx *= dmp; vy *= dmp; vz *= dmp;
     hands.vel[b] = vx; hands.vel[b + 1] = vy; hands.vel[b + 2] = vz;
@@ -465,15 +493,15 @@ function updateCores(dt, time, pulse) {
     const i = 3 + h * 2 + j; P[i * 3] = handP[h].x; P[i * 3 + 1] = handP[h].y; P[i * 3 + 2] = handP[h].z;
   }
   coreGeo.attributes.position.needsUpdate = true;
-  const sc = cur.coreScale * pulse;
+  const sc = cur.coreScale * pulse * (0.85 + 0.15 * prefs.brightness);
   coreMat.uniforms.uPulse.value = sc; coreMatM.uniforms.uPulse.value = sc;
-  const al = clamp(0.8 + 0.2 * pulse, 0.6, 1.2);
-  coreMat.uniforms.uAlpha.value = 0.95 * al; coreMatM.uniforms.uAlpha.value = 0.85 * al;
+  const al = clamp(0.7 + 0.12 * pulse, 0.6, 0.95) * prefs.brightness;
+  coreMat.uniforms.uAlpha.value = 0.7 * al; coreMatM.uniforms.uAlpha.value = 0.6 * al;
 }
 
 function updateMirror() {
   const nx = -Math.sin(mirrorYaw), nz = -Math.cos(mirrorYaw);
-  const cx = head.x + nx * cur.mirrorDist * 0.5, cz = head.z + nz * cur.mirrorDist * 0.5;
+  const cx = head.x + nx * cur.mirrorDist * 0.5 * prefs.space, cz = head.z + nz * cur.mirrorDist * 0.5 * prefs.space;
   const d = nx * cx + nz * cz;
   const m = new THREE.Matrix4().set(
     1 - 2 * nx * nx, 0, -2 * nx * nz, 2 * d * nx,
@@ -486,18 +514,22 @@ function updateMirror() {
 function update(dt, time) {
   readPose(dt, time);
   stepParams(dt);
-  const ex = cur.dissolve * (0.5 - 0.5 * Math.cos(time * Math.PI * 2 / 18)); // ciclo expandir/desvanecer ~18 s
-  const pulse = 1 + 0.30 * Math.sin(time * Math.PI * 2 / 10);                 // 6 ciclos por minuto
-  shared.uTime.value = time; shared.uWhite.value = cur.white;
-  bodyMat.uniforms.uAlpha.value = bodyMatM.uniforms.uAlpha.value = 0.10 * cur.alpha * (1 - 0.7 * ex);
-  handMat.uniforms.uAlpha.value = handMatM.uniforms.uAlpha.value = 0.5 * cur.alpha * (1 - 0.3 * ex);
-  dustMat.uniforms.uAlpha.value = 0.55 * cur.dust;
+  const ex = cur.dissolve * (0.5 - 0.5 * Math.cos(mt(time) * Math.PI * 2 / 18));
+  const pulse = 1 + 0.22 * Math.sin(time * Math.PI * 2 * (prefs.pulse / 60));
+  shared.uTime.value = mt(time); shared.uWhite.value = cur.white;
+  shared.uSoft.value = 1.3 + 3.0 * cur.white;
+  const br = prefs.brightness;
+  bodyMat.uniforms.uAlpha.value = bodyMatM.uniforms.uAlpha.value = 0.09 * cur.alpha * br * (1 - 0.7 * ex);
+  handMat.uniforms.uAlpha.value = handMatM.uniforms.uAlpha.value = 0.38 * cur.alpha * br * (1 - 0.3 * ex);
+  dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * br;
   updateBody(dt, time, ex);
   updateHands(dt, time, ex);
   updateCores(dt, time, pulse);
   updateMirror();
-  dustGeo.setDrawRange(0, Math.floor(DUST_N * (0.5 + 0.5 * quality)));
-  if (time >= nextAuto) switchState(1);
+  const dens = prefs.density * quality;
+  bodyGeo.setDrawRange(0, Math.floor(BODY_N * Math.min(1, dens)));
+  dustGeo.setDrawRange(0, Math.floor(DUST_N * Math.min(1, 0.5 + 0.5 * dens)));
+  if (prefs.mode === 'auto' && time >= nextAuto) switchState(1);
 }
 
 /* ------------------------------------------------------------ bucle y calidad */
@@ -507,6 +539,7 @@ function frame() {
   const presenting = renderer.xr.isPresenting;
   if (!presenting) placePreviewCamera();
   else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+  if (ui) ui.setPresenting(presenting);
   let H = renderer.domElement.height || 1000;
   if (presenting) {
     try {
@@ -563,6 +596,75 @@ if (vrBtn) {
   vrBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
 }
 
+/* ------------------------------------------------------------------ menú 2D */
+const ui = (() => {
+  const gear = document.getElementById('gear');
+  const panel = document.getElementById('panel');
+  const br = document.getElementById('p-brillo');
+  const pu = document.getElementById('p-pulso');
+  const es = document.getElementById('p-espacio');
+  const de = document.getElementById('p-densidad');
+  let open = false, presenting = false;
+  function setPressed(root, attr, val) {
+    root.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.getAttribute(attr) === val ? 'true' : 'false'));
+  }
+  function label() {
+    document.getElementById('v-brillo').textContent = prefs.brightness.toFixed(2).replace('.', ',');
+    document.getElementById('v-pulso').textContent = prefs.pulse.toFixed(1).replace('.', ',') + ' / min';
+    document.getElementById('v-espacio').textContent = prefs.space.toFixed(2).replace('.', ',');
+    document.getElementById('v-densidad').textContent = prefs.density.toFixed(2).replace('.', ',');
+  }
+  function sync() {
+    setPressed(document.getElementById('opt-mode'), 'data-mode', String(prefs.mode));
+    setPressed(document.getElementById('opt-speed'), 'data-speed', prefs.speed);
+    br.value = prefs.brightness; pu.value = prefs.pulse; es.value = prefs.space; de.value = prefs.density;
+    label();
+  }
+  function setOpen(v) {
+    open = !!v;
+    panel.hidden = !open;
+    panel.classList.toggle('open', open);
+    gear.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function applyMode(mode) {
+    prefs.mode = mode;
+    if (mode !== 'auto') { setState(parseInt(mode, 10)); snapParams(); }
+    else nextAuto = clock.elapsedTime + AUTO_SECS;
+    savePrefs(); sync();
+  }
+  gear.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); });
+  gear.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); if (!presenting) setOpen(!open); });
+  panel.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+  panel.addEventListener('click', (e) => { e.stopPropagation(); });
+  panel.addEventListener('pointerup', (e) => { e.stopPropagation(); });
+  document.getElementById('opt-mode').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mode]'); if (b) applyMode(b.getAttribute('data-mode'));
+  });
+  document.getElementById('opt-speed').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-speed]'); if (!b) return;
+    prefs.speed = b.getAttribute('data-speed'); savePrefs(); sync();
+  });
+  const slide = (el, key, fn) => {
+    const go = () => { prefs[key] = parseFloat(el.value); fn && fn(); savePrefs(); label(); };
+    el.addEventListener('input', go); el.addEventListener('change', go);
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+  };
+  slide(br, 'brightness'); slide(pu, 'pulse'); slide(es, 'space'); slide(de, 'density');
+  sync();
+  if (prefs.mode !== 'auto') { setState(parseInt(prefs.mode, 10)); snapParams(); }
+  return {
+    get open() { return open; },
+    setOpen,
+    setPresenting(v) {
+      const now = !!v;
+      if (presenting && !now && prefs.mode !== 'auto') { setState(parseInt(prefs.mode, 10)); snapParams(); }
+      presenting = now;
+      gear.style.display = presenting ? 'none' : 'block';
+      if (presenting) setOpen(false);
+    },
+  };
+})();
+
 /* -------------------------------------------------------------------- inicio */
 checkXR();
 {
@@ -573,4 +675,4 @@ checkXR();
   nextAuto = clock.elapsedTime + AUTO_SECS;
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { setState, STATES, get quality() { return quality; } };
+window.__cuerpoLuz = { setState, STATES, prefs, ui, get quality() { return quality; } };

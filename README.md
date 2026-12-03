@@ -2,12 +2,13 @@
 
 Cuerpo de energía en realidad virtual para Meta Quest 1/2/3, hecho con three.js (sin build).
 
-- Núcleo blanco en el pecho (0,35 m bajo el visor) que pulsa a 6 ciclos/min (respiración guiada).
+- Núcleo blanco en el pecho (0,35 m bajo el visor) que pulsa a 4 ciclos/min por defecto (respiración guiada, regulable de 4 a 8).
 - Nubes de partículas luminosas (cian, violeta, rosa) que siguen con retraso: cuerpo, brazos y estelas de las manos.
 - «Reflejo» de tu cuerpo de luz en espejo a 1,5 m delante de ti.
 - 4 estados: Calma azul · Fusión violeta (el reflejo se funde contigo) · Disolución (se expande y se desvanece) · Luz blanca.
 - Mandos o seguimiento de manos. Gatillo o pellizco: siguiente estado · botón lateral (agarre): anterior.
-- En escritorio y móvil: pantalla completa, solo los efectos. Cambia de estado sola cada 24 s; un toque o clic avanza al siguiente. En el móvil, el primer toque intenta el modo de pantalla completa.
+- En escritorio y móvil: pantalla completa, solo los efectos. Ritmo lento (~0,4×) por defecto. Cambia de estado sola cada 40 s, o fíjalo en el menú. Un toque o clic (fuera del menú) avanza al siguiente. En el móvil, el primer toque intenta el modo de pantalla completa.
+- Icono discreto arriba a la derecha (distinto del de VR): abre un menú 2D para estado (Automático o uno de los 4 fijo), velocidad, brillo, pulso, espacio entre cuerpos y densidad de partículas. Al cerrarlo solo quedan los efectos y el icono. Las preferencias se guardan en el navegador. En VR el menú no aparece y los mandos siguen igual.
 - En Quest, un icono discreto (sin letras) inicia la sesión VR si el navegador lo permite.
 
 Parámetros útiles en la URL: `?state=0..3` (estado inicial).
