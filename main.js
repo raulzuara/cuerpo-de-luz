@@ -26,14 +26,14 @@ function mt(t) { return t * motion(); }
 
 /* ---------------------------------------------------------------- renderer */
 const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.setClearColor(0x000000, 1);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 renderer.xr.setFoveation(0.5);            // foveación media: laterales menos borrosos
-renderer.xr.setFramebufferScaleFactor(0.85); // los brillos suaves no necesitan resolución nativa
+renderer.xr.setFramebufferScaleFactor(1.0);  // resolución nativa de las gafas
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
