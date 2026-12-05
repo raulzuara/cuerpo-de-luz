@@ -296,7 +296,6 @@ const dustGeo = makeGeometry(DUST_N);
     A.aSize.array[i] = 0.012 + rnd() * 0.022; A.aSeed.array[i] = rnd(); A.aMix.array[i] = rnd(); A.aWhite.array[i] = 0.55;
   }
 }
-const dustY0 = Float32Array.from({ length: DUST_N }, (_, i) => dustGeo.attributes.position.array[i * 3 + 1]); let dustCutOn = false; // Universo: sin polvo por debajo de la vista
 const dustMat = makeMaterial({ alpha: 0.55, animate: 1, maxPx: 12 });
 const dustPts = makePoints(dustGeo, dustMat);
 
@@ -405,16 +404,14 @@ const starGeo = new THREE.BufferGeometry();
   starGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
 }
 const starMat = new THREE.ShaderMaterial({
-  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 }, uCut: { value: 0 } },
-  vertexShader: `attribute float aSize, aSeed; attribute vec3 aCol; uniform float uH, uTime, uAlpha, uCut; varying vec3 vC; varying float vA;
+  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 } },
+  vertexShader: `attribute float aSize, aSeed; attribute vec3 aCol; uniform float uH, uTime, uAlpha; varying vec3 vC; varying float vA;
 void main(){
   vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
   float w = max(gl_Position.w, 0.1);
   float tw = 0.74 + 0.26 * sin(uTime * (0.5 + aSeed * 1.6) + aSeed * 60.0);
   gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, 2.2, 15.0);
   vA = uAlpha * tw * smoothstep(0.1, 0.7, w); vC = aCol;
-  vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; // Universo: sin estrellas bajo el horizonte
-  vA *= mix(1.0, smoothstep(-0.02, 0.12, wp.y / max(length(wp), 0.001)), uCut);
 }`,
   fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
 void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = (1.0 - r); a *= a; gl_FragColor = vec4(vC * a * vA, 1.0); }`,
@@ -2466,10 +2463,6 @@ function update(dt, time) {
   sky.position.copy(head); skyMat.uniforms.uT.value = time;
   stars.visible = env.star > 0.01; starMat.uniforms.uAlpha.value = env.star * 1.0; starMat.uniforms.uTime.value = time;
   stars.rotation.y = time * 0.0025;
-  { const cutT = prefs.scene === 'universo' ? 1 : 0; starMat.uniforms.uCut.value += (cutT - starMat.uniforms.uCut.value) * Math.min(1, dt * 2);
-    if (dustCutOn !== (cutT === 1)) { dustCutOn = cutT === 1; const P = dustGeo.attributes.position.array;
-      for (let i = 0; i < DUST_N; i++) P[i * 3 + 1] = (dustCutOn && dustY0[i] < 1.25) ? 2.5 - dustY0[i] : dustY0[i];
-      dustGeo.attributes.position.needsUpdate = true; } }
   const expOn = env.expand > 0.01;
   expStars.visible = expNeb.visible = expOn;
   if (expOn) {
@@ -2494,6 +2487,7 @@ function update(dt, time) {
     handMat.uniforms.uAlpha.value = hA * gHm * mdA * atA; handMatM.uniforms.uAlpha.value = hA * gPw * mdA * atA; }
   dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf * gDm;
   updateTorso(ex, pf * ori.body, br);
+  if (prefs.scene === 'universo') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo: sin silueta de torso y brazos (las manos se mantienen)
   corePf = pf * ori.body;
   updateBody(dt, time, ex);
   updateHands(dt, time, ex);
