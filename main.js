@@ -4,13 +4,16 @@ import * as THREE from 'three';
 import GUION_RELOJ from './guion-visual.js';
 import GUION_SANACION from './guion-sanacion.js';
 import GUION_COSICO from './guion-cosmico.js';
+import { initRealismo } from './realismo.js';
 
 const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla'];
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas' };
+const SCENES = ['negro', 'universo', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'cosmos-real', 'cosmos-rt'];
+const ORI_IDS = ['orilla', 'orilla-real', 'orilla-rt'], COS_IDS = ['cosmos-real', 'cosmos-rt'];
+const isOri = (id) => ORI_IDS.includes(id), isCos = (id) => COS_IDS.includes(id);
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
@@ -35,13 +38,17 @@ const fondo = params.get('fondo') || params.get('scene');
 if (fondo === 'expansion' || fondo === 'expansión') prefs.scene = 'expansion';
 else if (fondo === 'llega' || fondo === 'universo-llega' || fondo === 'llegando') prefs.scene = 'llega';
 else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
+else if (fondo === 'orilla-realista' || fondo === 'orilla-hdri' || fondo === 'mar-real') prefs.scene = 'orilla-real';
+else if (fondo === 'orilla-rayos' || fondo === 'mar-rt') prefs.scene = 'orilla-rt';
+else if (fondo === 'cosmos' || fondo === 'cosmos-realista') prefs.scene = 'cosmos-real';
+else if (fondo === 'cosmos-rayos' || fondo === 'agujero-negro') prefs.scene = 'cosmos-rt';
 else if (SCENES.includes(fondo)) prefs.scene = fondo;
 const abiertoParam = parseFloat(params.get('abierto') || params.get('disol') || '');
 if (abiertoParam >= 3 && abiertoParam <= 12) prefs.abiertoMin = abiertoParam;
 prefs.abiertoMin = Math.min(12, Math.max(3, +prefs.abiertoMin || 6.5));
 if (fondo === 'orilla' || fondo === 'mar') prefs.scene = 'orilla';
 const orillaParam = parseFloat(params.get('orilla') || params.get('mar') || '');
-if (orillaParam >= 3 && orillaParam <= 15) { prefs.orillaMin = orillaParam; prefs.scene = 'orilla'; }
+if (orillaParam >= 3 && orillaParam <= 15) { prefs.orillaMin = orillaParam; if (!isOri(prefs.scene)) prefs.scene = 'orilla'; }
 prefs.orillaMin = Math.min(15, Math.max(3, +prefs.orillaMin || 7));
 prefs.membrana = prefs.membrana === true || prefs.membrana === 'on' || prefs.membrana === 1;
 { const mp = params.get('membrana'); if (mp === '1' || mp === 'on') prefs.membrana = true; if (mp === '0' || mp === 'off') prefs.membrana = false; }
@@ -83,7 +90,7 @@ renderer.setClearColor(0x000000, 1);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 renderer.xr.setFoveation(0);              // sin foveación: laterales nítidos
-renderer.xr.setFramebufferScaleFactor(1.2);  // 120 % de la nativa (supermuestreo)
+renderer.xr.setFramebufferScaleFactor(1.2);  // 120 % de la nativa (supermuestreo); en los modos de rayos, 100 % (ver enterVR)
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
@@ -337,7 +344,10 @@ function sceneTargets(id, time) {
     T.bot.setRGB((nature ? 0.08 : 0.12) * q, (nature ? 0.10 : 0.10) * q, (nature ? 0.06 : 0.12) * q);
     T.acc.setRGB(0.03 * q + 0.01 * p, 0.03 * q + 0.008 * p, 0.04 * q + 0.02 * p);
     T.star = p * p * 0.7; T.light = 0; T.dust = 0.3 * q; T.expand = 0;
-  } else if (id === 'orilla') {
+  } else if (isCos(id)) {
+    T.top.setRGB(0.002, 0.002, 0.008); T.mid.setRGB(0.003, 0.003, 0.010); T.bot.setRGB(0.001, 0.001, 0.005);
+    T.acc.setRGB(0, 0, 0); T.star = 0; T.light = 0; T.dust = 0.10;
+  } else if (isOri(id)) {
     const p = ori.p, u = clamp((p - 0.30) / 0.42, 0, 1), q = 1 - u * u * (3 - 2 * u), r = 1 - q;
     T.top.setRGB(0.045 * q + 0.004 * r, 0.085 * q + 0.006 * r, 0.19 * q + 0.022 * r);
     T.mid.setRGB(0.20 * q + 0.010 * r, 0.22 * q + 0.010 * r, 0.36 * q + 0.034 * r);
@@ -774,7 +784,13 @@ function placePreviewCamera() {
     camera.lookAt(orbit.target);
     if (camera.view && camera.view.enabled) camera.clearViewOffset();
     return;
-  } else if (prefs.scene === 'orilla') {
+  } else if (isCos(prefs.scene)) {
+    orbit.target.set(0, 1.9, -20);
+    camera.position.set(0.1, 1.65, 0.3);
+    camera.lookAt(orbit.target);
+    if (camera.view && camera.view.enabled) camera.clearViewOffset();
+    return;
+  } else if (isOri(prefs.scene)) {
     // vista de escritorio: detrás del cuerpo, mirando al mar; al final el planeta de mar
     const S = ori.s || 0, tw = mt(time);
     orbit.target.set(Math.sin(tw * 0.05) * 0.4 * (1 - S), 1.2 + (-33.4 - 1.2) * S, -3 + (-55 + 3) * S);
@@ -2188,6 +2204,7 @@ oriParts.frustumCulled = false; oriParts.renderOrder = 4; oriParts.visible = fal
 const orp = { age: new Float32Array(ORI_NP), vel: new Float32Array(ORI_NP * 3), next: 0, acc: 0 };
 for (let i = 0; i < ORI_NP; i++) orp.age[i] = 1;
 
+const realismo = initRealismo({ scene, renderer, prefs, head, ori, oriLocal, oriU, oriPlane, getYaw: () => bodyYaw, uH: shared.uH });
 ori.dur = (prefs.orillaMin || 7) * 60;
 ori.reset = function (at) { this.t = at || 0; this.t0 = null; this.yawSet = false; this.p = clamp(this.t / this.dur, 0, 1); };
 ori.seek = function (sec) { this.reset(sec); this.t0 = performance.now() / 1000 - this.t; this.yaw = bodyYaw; this.yawSet = true; };
@@ -2207,7 +2224,7 @@ function emitOrp(x, y, z, vx, vy, vz) {
   orp.age[i] = 0; oriPG.attributes.aAge.array[i] = 0;
 }
 function updateOrilla(dt, time) {
-  const want = prefs.scene === 'orilla' ? 1 : 0;
+  const want = isOri(prefs.scene) ? 1 : 0;
   ori.vis += (want - ori.vis) * (1 - Math.exp(-dt / 0.8));
   ori.body += ((want ? ori.bodyT : 1) - ori.body) * (1 - Math.exp(-dt / 1.0));
   const vis = ori.vis > 0.01;
@@ -2588,6 +2605,7 @@ function update(dt, time) {
   if (typeof updateAtravesar === 'function') updateAtravesar(dt, time);
   if (typeof updateCosmo === 'function') updateCosmo(dt, time);
   if (typeof updateOrilla === 'function') updateOrilla(dt, time);
+  if (realismo) realismo.update(dt, time);
   if (typeof updateMembrana === 'function') updateMembrana(dt, time);
   const atA2 = ((typeof atr !== 'undefined' && prefs.scene === 'atravesar') ? atr.body : 1) * ori.body;
   bodyMat.uniforms.uAlpha.value = bodyMatM.uniforms.uAlpha.value = 0.09 * cur.alpha * br * (1 - 0.7 * ex) * pf * gPw * atA2;
@@ -2664,6 +2682,7 @@ async function enterVR() {
   try {
     let session;
     try {
+      renderer.xr.setFramebufferScaleFactor(/-rt$/.test(prefs.scene) ? 1.0 : 1.2);
       session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
     } catch (e) { session = await navigator.xr.requestSession('immersive-vr'); }
     currentSession = session;
@@ -2832,7 +2851,7 @@ window.addEventListener('keydown', unlockAudio, { capture: true });
 
 /* ------------------------------------------------- elecciones (menú VR y 2D) */
 function chooseMode(mode) { ui.applyMode(String(mode)); }
-function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (id === 'orilla') ori.reset(); savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (isOri(id)) { ori.reset(); prefs.oriLast = id; } if (isCos(id)) prefs.cosLast = id; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseMembrana(on) { prefs.membrana = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseFrases(on) { prefs.frasesOn = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseManos(on) { prefs.manosDeshacer = !!on; if (on && typeof md !== 'undefined') md.t = 0; savePrefs(); ui.sync(); vrMenu.dirty(); }
@@ -2963,6 +2982,13 @@ const vrMenu = (() => {
       g.strokeStyle = 'rgba(220,230,255,0.45)'; g.lineWidth = 1.1;
       g.beginPath(); g.moveTo(cx, cy + 16); g.lineTo(cx, cy + 4); g.moveTo(cx - 7, cy + 12); g.lineTo(cx - 3, cy + 4); g.moveTo(cx + 7, cy + 12); g.lineTo(cx + 3, cy + 4); g.stroke();
     }
+    else if (kind === 'cosmos') {
+      g.fillStyle = '#03040c'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      g.fillStyle = '#fff'; for (const [a, b, z] of [[-14, -12, 1.1], [12, -15, 0.9], [15, 10, 1.0], [-16, 12, 0.8]]) { g.beginPath(); g.arc(cx + a, cy + b, z, 0, 7); g.fill(); }
+      const gr = g.createRadialGradient(cx - 4, cy - 4, 1, cx, cy, 10); gr.addColorStop(0, '#9cc8ff'); gr.addColorStop(0.6, '#2b62b8'); gr.addColorStop(1, '#0a1838');
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 10, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,210,150,0.8)'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(cx, cy, 17, 5, -0.35, 0, 7); g.stroke();
+    }
     else if (kind === 'blanco') { g.fillStyle = '#fff'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     else { const gr = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r); gr.addColorStop(0, '#2a62d9'); gr.addColorStop(1, '#8a4ae0'); g.fillStyle = gr; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     g.restore(); g.lineWidth = 2; g.strokeStyle = 'rgba(200,215,255,0.5)'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
@@ -3024,12 +3050,23 @@ const vrMenu = (() => {
         button(x, y, 248, 56, SCENE_NAMES[id], { sel: prefs.scene === id, small: true, fs: 16, icon: id, act: () => chooseScene(id) });
       });
       button(36, 314, 376, 50, 'Atravesar y ser el lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 16, icon: 'atravesar', act: () => chooseScene('atravesar') });
-      button(416, 314, 368, 50, 'Orilla de partículas', { sel: prefs.scene === 'orilla', small: true, fs: 17, icon: 'orilla', act: () => chooseScene('orilla') });
-      button(36, 370, 748, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 18, icon: 'llega', act: () => chooseScene('llega') });
+      button(416, 314, 368, 50, 'Orilla', { sel: isOri(prefs.scene), small: true, fs: 18, icon: 'orilla', act: () => chooseScene(isOri(prefs.oriLast) ? prefs.oriLast : 'orilla') });
+      button(36, 370, 376, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 17, icon: 'llega', act: () => chooseScene('llega') });
+      button(416, 370, 368, 50, 'Cosmos', { sel: isCos(prefs.scene), small: true, fs: 18, icon: 'cosmos', act: () => chooseScene(isCos(prefs.cosLast) ? prefs.cosLast : 'cosmos-real') });
       let yb = 428;
       if (prefs.scene === 'atravesar') {
         button(36, 428, 376, 46, 'Plaza', { sel: prefs.atravesarVar === 'plaza', small: true, act: () => chooseAtravesarVar('plaza') });
         button(416, 428, 368, 46, 'Naturaleza', { sel: prefs.atravesarVar === 'naturaleza', small: true, act: () => chooseAtravesarVar('naturaleza') });
+        yb = 480;
+      } else if (isOri(prefs.scene)) {
+        button(36, 428, 244, 46, 'Partículas', { sel: prefs.scene === 'orilla', small: true, fs: 18, act: () => chooseScene('orilla') });
+        button(288, 428, 244, 46, 'Realista (HDRI)', { sel: prefs.scene === 'orilla-real', small: true, fs: 18, act: () => chooseScene('orilla-real') });
+        button(540, 428, 244, 46, 'Rayos (exp.)', { sel: prefs.scene === 'orilla-rt', small: true, fs: 18, act: () => chooseScene('orilla-rt') });
+        yb = 480;
+      } else if (isCos(prefs.scene)) {
+        button(36, 428, 376, 46, 'Fotos reales (NASA)', { sel: prefs.scene === 'cosmos-real', small: true, fs: 18, act: () => chooseScene('cosmos-real') });
+        button(416, 428, 368, 46, 'Trazado de rayos (exp.)', { sel: prefs.scene === 'cosmos-rt', small: true, fs: 18, act: () => chooseScene('cosmos-rt') });
+        text('Imágenes: NASA · NASA SVS · NASA/ESA Hubble (STScI)', 410, 571, '500 13px system-ui, sans-serif', 'rgba(200,215,255,0.55)', 'center');
         yb = 480;
       }
       text('OPCIONES · toca para encender o apagar', 38, yb + 8, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
@@ -3276,7 +3313,8 @@ const ui = (() => {
     showEl('sec-guia', gOn);
     showEl('sec-atrav', prefs.scene === 'atravesar');
     showEl('sec-abierto', prefs.scene === 'abierto');
-    showEl('sec-orilla', prefs.scene === 'orilla');
+    showEl('sec-orilla', isOri(prefs.scene));
+    showEl('sec-cosmos', isCos(prefs.scene));
     setPressed($('opt-membrana'), 'data-membrana', prefs.membrana ? 'on' : 'off');
     { const vo = $('v-orilla'); if (vo) vo.textContent = String(prefs.orillaMin).replace('.', ',') + ' min';
       const po = $('p-orilla'); if (po && po !== document.activeElement) po.value = prefs.orillaMin; }
@@ -3422,4 +3460,4 @@ checkXR();
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

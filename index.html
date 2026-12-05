@@ -123,6 +123,10 @@
     <button type="button" data-scene="abierto">Disolución en lo abierto</button>
     <button type="button" data-scene="atravesar">Atravesar y ser el lugar</button>
     <button type="button" data-scene="orilla">Orilla de partículas</button>
+    <button type="button" data-scene="orilla-real">Orilla realista (HDRI)</button>
+    <button type="button" data-scene="orilla-rt">Orilla · trazado de rayos (experimental)</button>
+    <button type="button" data-scene="cosmos-real">Cosmos real</button>
+    <button type="button" data-scene="cosmos-rt">Cosmos · trazado de rayos (experimental)</button>
   </div>
   <div id="sec-atrav" hidden>
     <label>Lugar al que acercarte</label>
@@ -138,7 +142,10 @@
   <div id="sec-orilla" hidden>
     <label>Duración de la orilla <span class="val" id="v-orilla">7 min</span></label>
     <input id="p-orilla" type="range" min="3" max="15" step="0.5" value="7">
-    <p class="hint">Arena y agua se hacen partículas, tu cuerpo se funde en el mar y el mar rodea el planeta. Pulsa de nuevo «Orilla de partículas» para empezar otra vez.</p>
+    <p class="hint">Arena y agua se hacen partículas, tu cuerpo se funde en el mar y el mar rodea el planeta. Pulsa de nuevo la orilla elegida para empezar otra vez. «Realista» usa un cielo HDRI real (Poly Haven, CC0) y arena fotográfica; «Trazado de rayos» calcula el agua rayo a rayo (experimental, más pesado en el Quest).</p>
+  </div>
+  <div id="sec-cosmos" hidden>
+    <p class="hint">«Cosmos real»: mapa de estrellas NASA SVS (Deep Star Maps 2020), Tierra (NASA Blue Marble), Luna (NASA LRO / SVS CGI Moon Kit), Júpiter (NASA/JPL/Cassini) y nebulosas del Hubble (NASA, ESA, Hubble Heritage Team · STScI/AURA). «Trazado de rayos»: agujero negro con lente gravitatoria real sobre ese mismo mapa de estrellas, disco de acreción y una nebulosa volumétrica (experimental).</p>
   </div>
   <label>La membrana</label>
   <div class="opts" id="opt-membrana">

@@ -85,3 +85,24 @@ Una burbuja de luz que nace de la esfera del pecho y te envuelve. Se adelgaza y 
 
 - **Universo** mantiene su aspecto (puntos blancos/azulados, vía láctea tenue, destello suave), pero ahora tiene **tres capas de verdad**: lejos (el cielo), media (8–18 m) y cerca (0,85–4 m, más densas, más grandes y más brillantes). Están fijas en el mundo, así que al mover la cabeza o el cuerpo hay paralaje claro. Un desplazamiento muy lento da la sensación de un espacio infinito en movimiento. En este fondo no se pinta la silueta de torso y brazos (las manos sí).
 - **Universo que llega** es un fondo distinto (`?fondo=llega` o `?fondo=universo-llega`). Las partículas nacen en un volumen profundo, se acercan, te rodean (pasan a ~0,7–1,5 m de la cabeza, no entran en la cara) y se desvanecen detrás. Las cercanas se hacen más grandes y brillantes; la velocidad varía un poco, como una respiración. El visor no se mueve. En el menú VR, pestaña Espacio.
+
+## Orilla realista, Orilla con trazado de rayos, Cosmos real y Cosmos con trazado de rayos
+
+Todos están en el menú VR, pestaña **Espacio**: botón **Orilla** (debajo salen *Partículas · Realista (HDRI) · Rayos (exp.)*) y botón **Cosmos** (debajo salen *Fotos reales (NASA) · Trazado de rayos (exp.)*). También están en el panel 2D. Las imágenes se cargan solo al elegir el fondo (carpeta `assets/`, ~4,7 MB en total).
+
+- **Orilla realista (HDRI)** `?fondo=orilla-real`: el mismo recorrido que la Orilla de partículas (playa → partículas → el mar rodea el planeta), pero empieza en una playa de verdad: cielo 360° de un HDRI de Poly Haven, arena fotográfica (color + relieve) iluminada por el sol de la foto y agua con olas en normal map, reflejo del cielo, Fresnel, absorción (turquesa en lo poco profundo) y espuma. Las texturas quedan ancladas al suelo, así que al inclinarte la arena no se desliza.
+- **Orilla · trazado de rayos (experimental)** `?fondo=orilla-rt`: cada píxel lanza un rayo contra el océano (campo de alturas animado: marcha + bisección), rebota un rayo reflejado al cielo HDRI y otro refractado hasta el fondo de arena, con absorción y cáusticas. Se calcula a resolución completa (en WebXR no hay una forma sencilla de reducirla por ojo); para aliviar el Quest se usa foveación fija mientras está activo y, si entras en VR con este fondo ya elegido, 100 % de resolución en vez de 120 %.
+- **Cosmos real** `?fondo=cosmos-real`: mapa de estrellas real de la NASA, nebulosas del Hubble muy lejos, y la Tierra, la Luna y Júpiter con sus mapas reales, iluminados por el sol. Viajas hacia delante: los planetas se acercan y pasan a tu lado (el visor no se mueve; se mueve el mundo, despacio) y un polvo fino da paralaje. Tu cuerpo de partículas se mantiene. Es distinto del Viaje cósmico guiado.
+- **Cosmos · trazado de rayos (experimental)** `?fondo=cosmos-rt`: un agujero negro con lente gravitatoria de verdad (se trazan los rayos de luz curvados en Schwarzschild sobre el mismo mapa de estrellas, con sombra, anillo de fotones y disco de acreción con brillo Doppler) y una nebulosa volumétrica (raymarch). Solo ocupan una parte del campo de visión.
+
+Alias de URL: `orilla-hdri`, `orilla-realista`, `orilla-rayos`, `cosmos`, `cosmos-rayos`, `agujero-negro`.
+
+### Créditos de imágenes
+
+- Cielo de la orilla: HDRI «Secluded Beach», Poly Haven (CC0), convertido a JPG 2k.
+- Arena: «Coast Sand 01», Poly Haven (CC0). Normales del agua: `waternormals.jpg` de los ejemplos de three.js (MIT).
+- Estrellas: NASA/Goddard Space Flight Center Scientific Visualization Studio, *Deep Star Maps 2020* (dominio público).
+- Tierra: NASA Visible Earth, *Blue Marble* (dominio público).
+- Luna: NASA SVS, *CGI Moon Kit* (datos LRO; dominio público).
+- Júpiter: NASA/JPL/Space Science Institute, mapa de Cassini PIA07782 (dominio público).
+- Nebulosas: «Pilares de la Creación» y «Mystic Mountain» (Carina), NASA, ESA y Hubble Heritage Team / Hubble 20th Anniversary Team (STScI/AURA).
