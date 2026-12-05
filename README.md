@@ -42,7 +42,8 @@ Segundo tipo de meditación. Por defecto es **Espacio de sanación · con voz** 
 
 ## Fondos y escenarios nuevos
 
-- **Universo** no se ha tocado. **Universo en expansión** es otro fondo: estrellas y una nebulosa tenue que se alejan muy despacio del centro, sin destellos. En el menú VR (pestaña Espacio) y en el panel 2D. URL: `?fondo=expansion`.
+- **Universo en expansión** es otro fondo: estrellas y una nebulosa tenue que se alejan muy despacio del centro, sin destellos. En el menú VR (pestaña Espacio) y en el panel 2D. URL: `?fondo=expansion`.
+- **Universo que llega** es un tercer fondo de cielo (`?fondo=llega` o `?fondo=universo-llega`): las estrellas nacen lejos y fluyen hacia ti y a tu alrededor (nunca a la cara), con paralaje; al acercarse se hacen más grandes y brillantes. No sustituye a Universo ni a Universo en expansión.
 - **Disolución en lo abierto**: un bosque con camino, niebla y unas figuras sencillas. Durante unos 6,5 minutos (ajustable, 3–12) el lugar se va vaciando: árboles y personas se disuelven en luz, la niebla se aclara, y al final quedas en un espacio abierto que se funde con el universo. Vuelve a pulsar el botón para empezar de nuevo. URL: `?fondo=abierto` o `?abierto=7`.
 - **Atravesar y ser el lugar**: te acercas con un planeo muy suave (o andando de verdad) a una **plaza** o a un paraje de **naturaleza**. Conforme te acercas, tú (manos y cuerpo de luz) y lo que encuentras os disolvéis juntos en partículas; atraviesas todo sin nada sólido y el campo se ensancha como si el lugar y tú fuerais lo mismo. URL: `?fondo=atravesar` o `?lugar=plaza|naturaleza`.
 
@@ -79,3 +80,8 @@ Dónde: menú VR → pestaña Espacio → **Orilla de partículas**; en 2D, pane
 ## La membrana
 
 Una burbuja de luz que nace de la esfera del pecho y te envuelve. Se adelgaza y se vuelve transparente cuando abres las manos (distancia entre manos, o entre mandos si no hay manos) y se cierra más densa al juntarlas. Opción aparte: menú VR → Espacio → «La membrana» (fila de opciones), panel 2D → «La membrana», o `?membrana=1`. Se guarda en las preferencias. Pensada para fondos oscuros (en «Blanco infinito» apenas se ve). En el escritorio las manos son simuladas, así que la burbuja respira sola.
+
+## Universo (profundidad) y Universo que llega
+
+- **Universo** mantiene su aspecto (puntos blancos/azulados, vía láctea tenue, destello suave), pero ahora tiene **tres capas de verdad**: lejos (el cielo), media (8–18 m) y cerca (0,85–4 m, más densas, más grandes y más brillantes). Están fijas en el mundo, así que al mover la cabeza o el cuerpo hay paralaje claro. Un desplazamiento muy lento da la sensación de un espacio infinito en movimiento. En este fondo no se pinta la silueta de torso y brazos (las manos sí).
+- **Universo que llega** es un fondo distinto (`?fondo=llega` o `?fondo=universo-llega`). Las partículas nacen en un volumen profundo, se acercan, te rodean (pasan a ~0,7–1,5 m de la cabeza, no entran en la cara) y se desvanecen detrás. Las cercanas se hacen más grandes y brillantes; la velocidad varía un poco, como una respiración. El visor no se mueve. En el menú VR, pestaña Espacio.

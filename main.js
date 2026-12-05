@@ -9,8 +9,8 @@ const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'blanco', 'tonos', 'expansion', 'abierto', 'atravesar', 'orilla'];
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas' };
+const SCENES = ['negro', 'universo', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla'];
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas' };
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
@@ -33,6 +33,7 @@ if (!COLOR_IDS.includes(prefs.color)) prefs.color = 'estilo';
 prefs.trunk = prefs.trunk !== false && prefs.trunk !== 'off' && prefs.trunk !== 0;
 const fondo = params.get('fondo') || params.get('scene');
 if (fondo === 'expansion' || fondo === 'expansión') prefs.scene = 'expansion';
+else if (fondo === 'llega' || fondo === 'universo-llega' || fondo === 'llegando') prefs.scene = 'llega';
 else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
 else if (SCENES.includes(fondo)) prefs.scene = fondo;
 const abiertoParam = parseFloat(params.get('abierto') || params.get('disol') || '');
@@ -315,6 +316,9 @@ function sceneTargets(id, time) {
   if (id === 'universo') {
     T.top.setRGB(0.004, 0.006, 0.022); T.mid.setRGB(0.010, 0.010, 0.034); T.bot.setRGB(0.002, 0.002, 0.012);
     T.acc.setRGB(0.006, 0.003, 0.012); T.star = 1; T.light = 0; T.dust = 0.35;
+  } else if (id === 'llega') {
+    T.top.setRGB(0.003, 0.004, 0.016); T.mid.setRGB(0.007, 0.008, 0.026); T.bot.setRGB(0.002, 0.002, 0.010);
+    T.acc.setRGB(0.005, 0.002, 0.010); T.star = 0; T.light = 0; T.dust = 0.12;
   } else if (id === 'expansion') {
     T.top.setRGB(0.005, 0.006, 0.028); T.mid.setRGB(0.012, 0.010, 0.040); T.bot.setRGB(0.002, 0.002, 0.014);
     T.acc.setRGB(0.010, 0.004, 0.018); T.star = 0; T.light = 0; T.dust = 0.28; T.expand = 1;
@@ -378,22 +382,31 @@ void main(){
 const sky = new THREE.Mesh(new THREE.SphereGeometry(45, 24, 14), skyMat);
 sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 
-const STAR_N = 1700;
+const STAR_N = 1850; // lejos 1000 · medio 400 · cerca 450 (paralaje real al mover la cabeza)
 const starGeo = new THREE.BufferGeometry();
 {
-  const P = new Float32Array(STAR_N * 3), Z = new Float32Array(STAR_N), S = new Float32Array(STAR_N), Cc = new Float32Array(STAR_N * 3);
+  const P = new Float32Array(STAR_N * 3), Z = new Float32Array(STAR_N), S = new Float32Array(STAR_N), Cc = new Float32Array(STAR_N * 3), LY = new Float32Array(STAR_N);
   const band = new THREE.Vector3(0.35, 0.8, 0.5).normalize();           // plano de una "vía láctea" tenue
   const u1 = new THREE.Vector3().crossVectors(band, new THREE.Vector3(0, 0, 1)).normalize(), u2 = new THREE.Vector3().crossVectors(band, u1);
+  const hx = 0, hy = 1.55, hz = 0;                                      // alrededor de la altura de pie; no siguen la cabeza (paralaje)
   for (let i = 0; i < STAR_N; i++) {
+    let layer, dist;
+    if (i < 1000) { layer = 0; dist = 26 + rnd() * 16; }                 // lejos: el cielo de siempre
+    else if (i < 1400) { layer = 1; dist = 8 + rnd() * 10; }             // medio
+    else { layer = 2; const r0 = 0.85, r1 = 4.0; dist = Math.cbrt(r0 * r0 * r0 + rnd() * (r1 * r1 * r1 - r0 * r0 * r0)); }
     let d = new THREE.Vector3();
-    if (rnd() < 0.38) { const a = rnd() * Math.PI * 2; d.copy(u1).multiplyScalar(Math.cos(a)).addScaledVector(u2, Math.sin(a)).addScaledVector(band, randn() * 0.14); }
+    const useBand = layer < 2 && rnd() < (layer === 0 ? 0.38 : 0.22);
+    if (useBand) { const a = rnd() * Math.PI * 2; d.copy(u1).multiplyScalar(Math.cos(a)).addScaledVector(u2, Math.sin(a)).addScaledVector(band, randn() * 0.14); }
     else d.set(randn(), randn(), randn());
     d.normalize();
-    const q = rnd(), dist = q < 0.7 ? 26 + rnd() * 16 : q < 0.92 ? 10 + rnd() * 16 : 2.8 + rnd() * 7;  // capas de profundidad
-    P[i * 3] = d.x * dist; P[i * 3 + 1] = d.y * dist; P[i * 3 + 2] = d.z * dist;
-    const ang = (0.0022 + Math.pow(rnd(), 3) * 0.0070) * (dist < 10 ? 0.8 : 1);       // tamaño angular
-    Z[i] = ang * dist; S[i] = rnd();
-    const tk = rnd(), br = (0.6 + rnd() * 0.7) * (dist < 10 ? 0.7 : 1);
+    const ox = layer ? hx : 0, oy = layer ? hy : 0, oz = layer ? hz : 0;
+    P[i * 3] = ox + d.x * dist; P[i * 3 + 1] = oy + d.y * dist; P[i * 3 + 2] = oz + d.z * dist;
+    LY[i] = layer === 2 ? 1 : layer === 1 ? 0.45 : 0;
+    if (layer === 2) Z[i] = 0.012 + rnd() * 0.028;                       // tamaño en metros: al acercarte crecen de verdad
+    else if (layer === 1) Z[i] = (0.0020 + Math.pow(rnd(), 3) * 0.006) * dist * 1.15;
+    else Z[i] = (0.0020 + Math.pow(rnd(), 3) * 0.0065) * dist;            // lejos: tamaño angular estable (como antes)
+    S[i] = rnd();
+    const tk = rnd(), br = (0.6 + rnd() * 0.7) * (layer === 2 ? 1.25 : layer === 1 ? 1.05 : 1);
     const col = tk < 0.5 ? [0.75, 0.85, 1] : tk < 0.8 ? [1, 1, 1] : [1, 0.86, 0.7];
     Cc[i * 3] = col[0] * br; Cc[i * 3 + 1] = col[1] * br; Cc[i * 3 + 2] = col[2] * br;
   }
@@ -401,17 +414,29 @@ const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
   starGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
   starGeo.setAttribute('aCol', new THREE.BufferAttribute(Cc, 3));
+  starGeo.setAttribute('aNear', new THREE.BufferAttribute(LY, 1));
   starGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
 }
 const starMat = new THREE.ShaderMaterial({
   uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 } },
-  vertexShader: `attribute float aSize, aSeed; attribute vec3 aCol; uniform float uH, uTime, uAlpha; varying vec3 vC; varying float vA;
+  vertexShader: `attribute float aSize, aSeed, aNear; attribute vec3 aCol; uniform float uH, uTime, uAlpha; varying vec3 vC; varying float vA;
 void main(){
-  vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+  float near = aNear;
+  float ang = uTime * 0.0025 * mix(1.0, 0.10, near);
+  float ca = cos(ang), sa = sin(ang);
+  vec3 c = vec3(0.0, 1.55, 0.0);
+  vec3 q = position - c;
+  q = vec3(q.x * ca - q.z * sa, q.y, q.x * sa + q.z * ca);
+  vec3 p = q + c;
+  float breathe = 0.85 + 0.15 * sin(uTime * 0.13);
+  p += vec3(sin(uTime * 0.017 + aSeed * 40.0), sin(uTime * 0.014 + aSeed * 27.0), cos(uTime * 0.016 + aSeed * 33.0)) * mix(0.40, 0.18, near) * breathe;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
   float w = max(gl_Position.w, 0.1);
   float tw = 0.74 + 0.26 * sin(uTime * (0.5 + aSeed * 1.6) + aSeed * 60.0);
-  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, 2.2, 15.0);
-  vA = uAlpha * tw * smoothstep(0.1, 0.7, w); vC = aCol;
+  float pxMin = mix(1.25, 2.6, near), pxMax = mix(7.0, 22.0, near);
+  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, pxMin, pxMax);
+  vA = uAlpha * tw * smoothstep(0.28, 0.80, w);
+  vC = aCol * mix(1.0, 1.2, near);
 }`,
   fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
 void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = (1.0 - r); a *= a; gl_FragColor = vec4(vC * a * vA, 1.0); }`,
@@ -420,6 +445,86 @@ void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; 
 });
 const stars = new THREE.Points(starGeo, starMat);
 stars.renderOrder = -90; stars.frustumCulled = false; stars.visible = false; scene.add(stars);
+
+/* Universo que llega: las partículas nacen lejos, en un volumen profundo, y fluyen
+   hacia y alrededor del usuario (no a la cara). Paralaje real: el campo es del mundo
+   (el centro sigue la cabeza con retardo). No se toca Universo ni Universo en expansión. */
+const LLEGA_N = 1600;
+const llegaGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(LLEGA_N * 3), Z = new Float32Array(LLEGA_N), S = new Float32Array(LLEGA_N), Cc = new Float32Array(LLEGA_N * 3), MS = new Float32Array(LLEGA_N);
+  for (let i = 0; i < LLEGA_N; i++) {
+    const d = new THREE.Vector3(randn(), randn(), randn()).normalize();
+    P[i * 3] = d.x; P[i * 3 + 1] = d.y; P[i * 3 + 2] = d.z;
+    S[i] = rnd();
+    Z[i] = 0.022 + rnd() * 0.040;
+    MS[i] = 0.70 + rnd() * 0.85;                                       // distancia mínima al pasar (m): rodean la cabeza
+    const tk = rnd(), br = 0.72 + rnd() * 0.55;
+    const col = tk < 0.52 ? [0.82, 0.90, 1] : tk < 0.82 ? [1, 1, 1] : [1, 0.90, 0.78];
+    Cc[i * 3] = col[0] * br; Cc[i * 3 + 1] = col[1] * br; Cc[i * 3 + 2] = col[2] * br;
+  }
+  llegaGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  llegaGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  llegaGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  llegaGeo.setAttribute('aCol', new THREE.BufferAttribute(Cc, 3));
+  llegaGeo.setAttribute('aMiss', new THREE.BufferAttribute(MS, 1));
+  llegaGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const llegaMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 }, uCenter: { value: new THREE.Vector3(0, 1.55, 0) } },
+  vertexShader: `attribute float aSize, aSeed, aMiss; attribute vec3 aCol; uniform float uH, uTime, uAlpha; uniform vec3 uCenter;
+varying vec3 vC; varying float vA;
+void main(){
+  float breathe = 0.82 + 0.18 * sin(uTime * 0.22);
+  float cyc = 16.0 + aSeed * 20.0;
+  float life = fract(aSeed * 0.97 + uTime * breathe / cyc);
+  float rFar = 38.0 + aSeed * 16.0, rBack = -10.0;
+  float r = mix(rFar, rBack, life);
+  vec3 dir = position;
+  vec3 up = abs(dir.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+  vec3 side = normalize(cross(dir, up));
+  vec3 p = uCenter + dir * r + side * aMiss;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float w = max(gl_Position.w, 0.1);
+  float dist = length(mv.xyz);
+  float fadeIn = smoothstep(0.0, 0.12, life);
+  float fadeOut = 1.0 - smoothstep(0.84, 1.0, life);
+  float close = smoothstep(0.50, 1.20, dist);
+  float prox = smoothstep(rFar * 0.85, 2.2, dist);
+  float tw = 0.84 + 0.16 * sin(uTime * (0.35 + aSeed * 1.1) + aSeed * 50.0);
+  vA = uAlpha * fadeIn * fadeOut * close * tw * mix(0.32, 1.15, prox);
+  vC = aCol * mix(0.70, 1.22, prox);
+  float sz = aSize * mix(0.70, 2.35, prox);
+  gl_PointSize = clamp(sz * projectionMatrix[1][1] * uH * 0.5 / w, 1.8, 36.0);
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){
+  vec2 u = (gl_PointCoord - 0.5) * 2.0;
+  float r = length(u);
+  if (r > 1.0) discard;
+  float a = exp(-r * r * 3.6);
+  float core = exp(-r * r * 18.0);
+  gl_FragColor = vec4(vC * (a + core) * vA, 1.0);
+}`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const llegaPts = new THREE.Points(llegaGeo, llegaMat);
+llegaPts.renderOrder = -89; llegaPts.frustumCulled = false; llegaPts.visible = false; scene.add(llegaPts);
+const llegaCtr = new THREE.Vector3(0, 1.55, 0);
+function updateLlega(dt, time) {
+  const want = prefs.scene === 'llega' ? 1 : 0;
+  const u = llegaMat.uniforms;
+  const curA = u.uAlpha.value;
+  u.uAlpha.value = curA + (want - curA) * (1 - Math.exp(-dt / 0.6));
+  llegaPts.visible = u.uAlpha.value > 0.01;
+  if (!llegaPts.visible) return;
+  u.uTime.value = time;
+  // el centro sigue la cabeza con retardo (~4 s): al asomarte hay paralaje; al andar, el campo acaba recentrándose
+  llegaCtr.lerp(head, 1 - Math.exp(-dt / 4.0));
+  u.uCenter.value.copy(llegaCtr);
+}
 
 /* Universo en expansión: capa propia. El fondo «Universo» no se toca. Todo el movimiento va en el shader (barato en Quest). */
 const EXP_N = 1100, NEB_N = 48;
@@ -660,6 +765,12 @@ function placePreviewCamera() {
     // Vista tipo visor (2D): la cámara queda junto a la cabeza y mira al frente.
     orbit.target.set(0, 1.45, -18);
     camera.position.set(0.15, 1.7, 2.4);
+    camera.lookAt(orbit.target);
+    if (camera.view && camera.view.enabled) camera.clearViewOffset();
+    return;
+  } else if (prefs.scene === 'llega') {
+    orbit.target.set(0, 1.55, -12);
+    camera.position.set(0.08, 1.62, 0.2);
     camera.lookAt(orbit.target);
     if (camera.view && camera.view.enabled) camera.clearViewOffset();
     return;
@@ -2462,9 +2573,9 @@ function update(dt, time) {
   const pf = clamp(Math.abs(env.light - 0.5) * 5, 0, 1);   // al pasar de oscuro a blanco, la luz se apaga un instante y vuelve
   sky.position.copy(head); skyMat.uniforms.uT.value = time;
   stars.visible = env.star > 0.01; starMat.uniforms.uAlpha.value = env.star * 1.0; starMat.uniforms.uTime.value = time;
-  stars.rotation.y = time * 0.0025;
   const expOn = env.expand > 0.01;
   expStars.visible = expNeb.visible = expOn;
+  if (typeof updateLlega === 'function') updateLlega(dt, time);
   if (expOn) {
     expStars.position.copy(head); expNeb.position.copy(head);
     expMat.uniforms.uTime.value = time; nebMat.uniforms.uTime.value = time;
@@ -2844,6 +2955,14 @@ const vrMenu = (() => {
       g.fillStyle = '#b79c78'; g.beginPath(); g.moveTo(cx - r, cy + 14); g.quadraticCurveTo(cx, cy + 6, cx + r, cy + 15); g.lineTo(cx + r, cy + r); g.lineTo(cx - r, cy + r); g.fill();
       g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(cx - 18, cy + 4); g.quadraticCurveTo(cx, cy - 2, cx + 18, cy + 4); g.stroke();
     }
+    else if (kind === 'llega') {
+      g.fillStyle = '#050818'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      g.fillStyle = '#e8eeff';
+      const rays = [[0, 14, 2.4], [-8, 8, 1.7], [9, 9, 1.8], [-4, 2, 1.2], [5, 3, 1.1], [0, -4, 0.8], [-11, -2, 0.9], [12, -1, 0.85]];
+      for (const [a, b, z] of rays) { g.beginPath(); g.arc(cx + a, cy + b - 2, z, 0, 7); g.fill(); }
+      g.strokeStyle = 'rgba(220,230,255,0.45)'; g.lineWidth = 1.1;
+      g.beginPath(); g.moveTo(cx, cy + 16); g.lineTo(cx, cy + 4); g.moveTo(cx - 7, cy + 12); g.lineTo(cx - 3, cy + 4); g.moveTo(cx + 7, cy + 12); g.lineTo(cx + 3, cy + 4); g.stroke();
+    }
     else if (kind === 'blanco') { g.fillStyle = '#fff'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     else { const gr = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r); gr.addColorStop(0, '#2a62d9'); gr.addColorStop(1, '#8a4ae0'); g.fillStyle = gr; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     g.restore(); g.lineWidth = 2; g.strokeStyle = 'rgba(200,215,255,0.5)'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
@@ -2904,13 +3023,14 @@ const vrMenu = (() => {
         const x = 36 + (k % 3) * 256, y = 186 + Math.floor(k / 3) * 62;
         button(x, y, 248, 56, SCENE_NAMES[id], { sel: prefs.scene === id, small: true, fs: 16, icon: id, act: () => chooseScene(id) });
       });
-      button(36, 314, 376, 56, 'Atravesar y ser el lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 17, icon: 'atravesar', act: () => chooseScene('atravesar') });
-      button(416, 314, 368, 56, 'Orilla de partículas', { sel: prefs.scene === 'orilla', small: true, fs: 18, icon: 'orilla', act: () => chooseScene('orilla') });
-      let yb = 378;
+      button(36, 314, 376, 50, 'Atravesar y ser el lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 16, icon: 'atravesar', act: () => chooseScene('atravesar') });
+      button(416, 314, 368, 50, 'Orilla de partículas', { sel: prefs.scene === 'orilla', small: true, fs: 17, icon: 'orilla', act: () => chooseScene('orilla') });
+      button(36, 370, 748, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 18, icon: 'llega', act: () => chooseScene('llega') });
+      let yb = 428;
       if (prefs.scene === 'atravesar') {
-        button(36, 378, 376, 50, 'Plaza', { sel: prefs.atravesarVar === 'plaza', small: true, act: () => chooseAtravesarVar('plaza') });
-        button(416, 378, 368, 50, 'Naturaleza', { sel: prefs.atravesarVar === 'naturaleza', small: true, act: () => chooseAtravesarVar('naturaleza') });
-        yb = 436;
+        button(36, 428, 376, 46, 'Plaza', { sel: prefs.atravesarVar === 'plaza', small: true, act: () => chooseAtravesarVar('plaza') });
+        button(416, 428, 368, 46, 'Naturaleza', { sel: prefs.atravesarVar === 'naturaleza', small: true, act: () => chooseAtravesarVar('naturaleza') });
+        yb = 480;
       }
       text('OPCIONES · toca para encender o apagar', 38, yb + 8, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       button(36, yb + 22, 248, 60, (prefs.frasesOn ? '✓ ' : '') + 'Frases de luz', { sel: prefs.frasesOn, small: true, fs: 17, act: () => chooseFrases(!prefs.frasesOn) });
@@ -3302,4 +3422,4 @@ checkXR();
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
