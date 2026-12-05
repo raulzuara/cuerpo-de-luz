@@ -1,0 +1,278 @@
+{
+  "voice_id": "aMhEO6Wh0Jpmi3hWvloP",
+  "voice_name": "Raúl Zuara",
+  "model": "eleven_multilingual_v2",
+  "duration": 1656.69,
+  "cues": [
+    {
+      "t": 14.0,
+      "dur": 4.78,
+      "text": "Siéntate o permanece de pie, como te resulte más fácil. No hay prisa.",
+      "i": 1
+    },
+    {
+      "t": 40.78,
+      "dur": 3.79,
+      "text": "Respira con naturalidad. No hace falta cambiar nada.",
+      "i": 2
+    },
+    {
+      "t": 68.57,
+      "dur": 6.87,
+      "text": "Estás en un sitio concreto. El suelo te sostiene. Lo que te rodea tiene peso, forma, presencia.",
+      "i": 3
+    },
+    {
+      "t": 105.44,
+      "dur": 6.16,
+      "text": "Todo es sólido. El cuerpo también: una sola pieza, clara, completa.",
+      "i": 4
+    },
+    {
+      "t": 143.6,
+      "dur": 5.2,
+      "text": "Tómate un momento para notarlo así, entero, antes de que nada se mueva.",
+      "i": 5
+    },
+    {
+      "t": 184.8,
+      "dur": 2.17,
+      "text": "Ahora lleva la atención a la cabeza.",
+      "i": 6
+    },
+    {
+      "t": 204.97,
+      "dur": 4.78,
+      "text": "La frente, el rostro, el cráneo, todo lo que cabe en esa zona.",
+      "i": 7
+    },
+    {
+      "t": 231.75,
+      "dur": 7.42,
+      "text": "Sin esfuerzo, deja que esa parte se ablande y se vuelva hueca. Como si el volumen se vaciara y solo quedara espacio.",
+      "i": 8
+    },
+    {
+      "t": 287.17,
+      "dur": 3.42,
+      "text": "La cabeza ya no pesa. Es un hueco silencioso.",
+      "i": 9
+    },
+    {
+      "t": 318.59,
+      "dur": 2.59,
+      "text": "Baja un poco. El cuello, la garganta.",
+      "i": 10
+    },
+    {
+      "t": 341.18,
+      "dur": 4.31,
+      "text": "Lo que era firme se abre. El paso de la cabeza al pecho se hace espacio.",
+      "i": 11
+    },
+    {
+      "t": 387.49,
+      "dur": 4.55,
+      "text": "Nada que sujetar. Solo un pasaje vacío, en calma.",
+      "i": 12
+    },
+    {
+      "t": 416.03,
+      "dur": 6.27,
+      "text": "El pecho. Las costillas, el centro, los hombros.",
+      "i": 13
+    },
+    {
+      "t": 442.3,
+      "dur": 2.35,
+      "text": "Y los brazos, hasta las manos.",
+      "i": 14
+    },
+    {
+      "t": 462.65,
+      "dur": 7.76,
+      "text": "Deja que se disuelvan a su tiempo, no de golpe: primero el pecho, luego el largo de los brazos.",
+      "i": 15
+    },
+    {
+      "t": 522.41,
+      "dur": 4.91,
+      "text": "El torso alto y los brazos se vuelven hueco, aire, silencio.",
+      "i": 16
+    },
+    {
+      "t": 557.32,
+      "dur": 5.15,
+      "text": "Sigue bajando. El abdomen, hasta las caderas.",
+      "i": 17
+    },
+    {
+      "t": 584.47,
+      "dur": 5.67,
+      "text": "Esa zona, que a menudo sostenemos sin darnos cuenta, puede soltarse.",
+      "i": 18
+    },
+    {
+      "t": 632.14,
+      "dur": 4.31,
+      "text": "Se vacía con suavidad. Queda amplitud donde había compacto.",
+      "i": 19
+    },
+    {
+      "t": 662.45,
+      "dur": 3.11,
+      "text": "La pelvis. La base del tronco.",
+      "i": 20
+    },
+    {
+      "t": 685.56,
+      "dur": 3.24,
+      "text": "También ella se abre y se disuelve. Sin prisa.",
+      "i": 21
+    },
+    {
+      "t": 730.8,
+      "dur": 3.58,
+      "text": "Abajo, un espacio amplio, sin bordes duros.",
+      "i": 22
+    },
+    {
+      "t": 758.37,
+      "dur": 7.34,
+      "text": "Las piernas, de las ingles hasta las rodillas, y de las rodillas hasta los pies.",
+      "i": 23
+    },
+    {
+      "t": 789.71,
+      "dur": 6.16,
+      "text": "Una y luego la otra, o las dos, como te salga. Que se vuelvan huecas, ligeras.",
+      "i": 24
+    },
+    {
+      "t": 847.88,
+      "dur": 5.67,
+      "text": "Los pies también. El contacto con el suelo se hace apenas una idea.",
+      "i": 25
+    },
+    {
+      "t": 885.55,
+      "dur": 2.17,
+      "text": "Ahora el cuerpo entero es espacio.",
+      "i": 26
+    },
+    {
+      "t": 915.72,
+      "dur": 6.5,
+      "text": "Un silencio amplio. Nada que empujar, nada que completar.",
+      "i": 27
+    },
+    {
+      "t": 964.22,
+      "dur": 3.58,
+      "text": "Quédate ahí. Hueco, abierto, en calma.",
+      "i": 28
+    },
+    {
+      "t": 1019.8,
+      "dur": 5.67,
+      "text": "En ese vacío hay posibilidad. No es ausencia: es un campo quieto, dispuesto.",
+      "i": 29
+    },
+    {
+      "t": 1057.47,
+      "dur": 10.48,
+      "text": "En el centro del pecho, muy pequeño, aparece un punto de luz. Una esfera menuda, de muchos colores.",
+      "i": 30
+    },
+    {
+      "t": 1103.94,
+      "dur": 4.62,
+      "text": "No hace falta hacerla. Solo notar que está ahí.",
+      "i": 31
+    },
+    {
+      "t": 1134.57,
+      "dur": 3.34,
+      "text": "Desde esa esfera, la luz empieza a tejer de nuevo.",
+      "i": 32
+    },
+    {
+      "t": 1159.91,
+      "dur": 2.87,
+      "text": "Organiza el pecho. Luego el cuello, la cabeza.",
+      "i": 33
+    },
+    {
+      "t": 1198.78,
+      "dur": 1.33,
+      "text": "Los brazos, las manos.",
+      "i": 34
+    },
+    {
+      "t": 1228.12,
+      "dur": 1.28,
+      "text": "El abdomen, la pelvis.",
+      "i": 35
+    },
+    {
+      "t": 1257.4,
+      "dur": 1.52,
+      "text": "Las piernas, los pies.",
+      "i": 36
+    },
+    {
+      "t": 1294.91,
+      "dur": 3.53,
+      "text": "Un cuerpo de luz, entero, nacido de ese centro.",
+      "i": 37
+    },
+    {
+      "t": 1328.44,
+      "dur": 4.55,
+      "text": "Ahora la luz se expande. Sale en todas las direcciones, sin esfuerzo.",
+      "i": 38
+    },
+    {
+      "t": 1374.98,
+      "dur": 2.27,
+      "text": "Atraviesa lo que eres, y más allá.",
+      "i": 39
+    },
+    {
+      "t": 1413.26,
+      "dur": 6.64,
+      "text": "El entorno se tiñe de un azul profundo, el azul del lapislázuli.",
+      "i": 40
+    },
+    {
+      "t": 1451.89,
+      "dur": 2.87,
+      "text": "Todo lo sólido se funde en esa claridad azul.",
+      "i": 41
+    },
+    {
+      "t": 1484.76,
+      "dur": 6.87,
+      "text": "El cuerpo de luz se recoge: vuelve a la esfera del pecho, ahora azul, serena.",
+      "i": 42
+    },
+    {
+      "t": 1527.63,
+      "dur": 4.36,
+      "text": "La esfera se hace más pequeña. Un punto. Una chispa.",
+      "i": 43
+    },
+    {
+      "t": 1558.0,
+      "dur": 4.18,
+      "text": "Y el punto se disuelve. Queda el silencio.",
+      "i": 44
+    },
+    {
+      "t": 1604.18,
+      "dur": 4.73,
+      "text": "Cuando quieras, puedes volver, despacio, a tu respiración y al lugar donde estás.",
+      "i": 45
+    }
+  ]
+}

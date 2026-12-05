@@ -27,16 +27,41 @@ Nada cambia solo: eliges y se queda fijo (el modo «Automático» de estados sig
 - **Menú en VR**: mira hacia abajo y aparece un orbe discreto abajo a la izquierda (también unos segundos al entrar). Tócalo con el dedo índice unos 0,3 s, apúntalo con el rayo y pellizca/gatillo, o pulsa A/B/X/Y de los mandos. Se abre un panel flotante con pestañas **Espacio** y **Energía**; se maneja con el rayo (pellizco o gatillo) o tocando con el dedo. Se cierra con la ×, volviendo a pulsar A/B/X/Y o solo a los 30 s sin usarlo.
 - **Menú 2D** (escritorio/móvil): icono de arriba a la derecha, mismas secciones.
 - Arriba del menú se elige el tipo: «Meditación personalizada» (todo lo anterior) o «Meditación guiada · Espacio de sanación» (ver abajo).
-- URL de prueba (no se guardan): `?scene=negro|universo|blanco|tonos`, `?color=azul|violeta|rosa|dorado|agua|blanco`, `?trunk=0`.
+- URL de prueba (sí pueden guardarse en preferencias): `?scene=` o `?fondo=` (`negro|universo|blanco|tonos|expansion|abierto|atravesar`), `?lugar=plaza|naturaleza`, `?guia=sanacion|cosmico|reloj`, `?frases=1`, `?manos=1`, `?abierto=6.5` (minutos), `?color=...`, `?trunk=0`, `?med=guiada`.
 - Calidad en VR: antialias, foveación 0, escala de framebuffer 1,2.
 
-## Meditación guiada · Espacio de sanación
+## Meditación guiada
 
-Segundo tipo de meditación: el cuerpo de energía sigue un **guion visual de 25:00** (14 fases, de la cabeza a los pies, esfera en el pecho, irradiación y cierre azul lapislázuli). El audio **no** va en la app: lo reproduces tú en tus auriculares y pulsas **Empieza** a la vez.
+Segundo tipo de meditación. Por defecto es **Espacio de sanación · con voz** (guion y voz originales). También están **Viaje cósmico · con voz** y la **versión anterior**, que sigue un guion visual y el audio lo pones tú en los auriculares. Detalles más abajo.
 
-- **Empieza**: botón grande en la pestaña «Guía» del menú VR (gatillo o A/X con mando; pellizco o toque con manos) y en la página 2D (barra inferior).
-- Reloj: tras Empieza hay `−5 s`, `Pausa/Seguir`, `+5 s` y `Reiniciar` (menú VR y barra 2D), y un lector discreto de tiempo junto al orbe. Teclado: `←/→` ±5 s, `Espacio` pausa/seguir.
+- **Empieza**: botón grande en la pestaña «Guía» del menú VR (gatillo o A/X con mando; pellizco o toque con manos) y en la página 2D (barra inferior). En los guiones con voz también arranca el audio de la app, que va a tiempo con los efectos.
+- Reloj: tras Empieza hay `−5 s`, `Pausa/Seguir`, `+5 s` y `Reiniciar` (menú VR y barra 2D), y un lector discreto de tiempo junto al orbe. Teclado: `←/→` ±5 s, `Espacio` pausa/seguir (no interviene si escribes en un recuadro de texto).
 - Si te sales de la guiada (o cambias a personalizada) el reloj queda en pausa y puedes volver.
-- URL: `?med=guiada` fuerza el tipo; `?gt=SEGUNDOS` arranca pausado en ese punto (pruebas).
-- `guion-visual.js` contiene **solo** tiempos, regiones y parámetros visuales (sin audio, sin transcripción, sin frases del guía). Fases con nombres genéricos.
-- Limitaciones: la sincronía con el audio la pones tú (reloj, no análisis de sonido); el ciclo de respiración es libre (la guía no marca ritmo); espejos y drone desactivados en la guiada; el grupo de piernas/pies cuelga de la altura de pie del visor (sentado, los pies quedan «bajo el suelo»).
+- URL: `?med=guiada` fuerza el tipo; `?guia=sanacion|cosmico|reloj` elige el guion; `?gt=SEGUNDOS` arranca pausado en ese punto (pruebas).
+- Limitaciones: el ciclo de respiración es libre (la guía no marca el ritmo del aliento); espejos y drone se desactivan en la guiada; el grupo de piernas/pies cuelga de la altura de pie del visor (sentado, los pies quedan «bajo el suelo»).
+
+## Fondos y escenarios nuevos
+
+- **Universo** no se ha tocado. **Universo en expansión** es otro fondo: estrellas y una nebulosa tenue que se alejan muy despacio del centro, sin destellos. En el menú VR (pestaña Espacio) y en el panel 2D. URL: `?fondo=expansion`.
+- **Disolución en lo abierto**: un bosque con camino, niebla y unas figuras sencillas. Durante unos 6,5 minutos (ajustable, 3–12) el lugar se va vaciando: árboles y personas se disuelven en luz, la niebla se aclara, y al final quedas en un espacio abierto que se funde con el universo. Vuelve a pulsar el botón para empezar de nuevo. URL: `?fondo=abierto` o `?abierto=7`.
+- **Atravesar y ser el lugar**: te acercas con un planeo muy suave (o andando de verdad) a una **plaza** o a un paraje de **naturaleza**. Conforme te acercas, tú (manos y cuerpo de luz) y lo que encuentras os disolvéis juntos en partículas; atraviesas todo sin nada sólido y el campo se ensancha como si el lugar y tú fuerais lo mismo. URL: `?fondo=atravesar` o `?lugar=plaza|naturaleza`.
+
+## Frases de luz
+
+Lista editable (una frase por línea) en el panel 2D, guardada en el navegador. Aparecen de una en una en el espacio, legibles, y se disuelven en luz (1–2 min). Se pueden encender o apagar en VR y en 2D. Por defecto van apagadas, con una lista de ejemplo. URL: `?frases=1`.
+
+## Manos que se deshacen
+
+Opción aparte, con su interruptor (VR y 2D). Las manos pierden solidez poco a poco (~2 min) y se quedan translúcidas; sueltan partículas que flotan un instante (0,5–1,5 s) y luego caen con una gravedad suave. No sustituye a la estela habitual de las manos. URL: `?manos=1`.
+
+## Meditación guiada con voz
+
+En la pestaña Guía (y en el panel 2D) hay tres guiones:
+
+- **Espacio de sanación · con voz** (predeterminado): recorre el arco (lugar sólido, disolución por zonas, vacío como posibilidad, esfera, cuerpo de luz, irradiación, cierre azul). Guion y voz **originales** (voz de Raúl Zuara). Unos 27 min, con pausas largas. Empieza lanza el audio y los efectos van con él. `?guia=sanacion`
+- **Viaje cósmico · con voz**: vuelo lento entre estrellas y nebulosas, un planeta que se disuelve, un agujero negro (horizonte y anillo de acrecimiento, de coste bajo), la Tierra con luces y presencias, y el paso a través de ella hasta ser el espacio. Guion y voz originales, misma voz, unos 16 min. `?guia=cosmico`
+- **Versión anterior · tu audio**: el guion visual anterior, sin voz en la app (pones tú el audio en los auriculares). `?guia=reloj`
+
+## Orbe del menú en VR
+
+El botón pequeño del menú queda casi invisible y **solo aparece cuando giras las palmas hacia la cara** (detección con las manos; con mandos, el dorso o la parte de abajo hacia la cara). Fundido corto y un poco de histéresis para que no parpadee. Pellizco o gatillo lo abre como antes. Los botones A/B/X/Y siguen abriendo el menú, para no quedarte sin acceso.

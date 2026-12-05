@@ -1,0 +1,152 @@
+{
+  "voice_id": "aMhEO6Wh0Jpmi3hWvloP",
+  "voice_name": "Raúl Zuara",
+  "model": "eleven_multilingual_v2",
+  "duration": 968.72,
+  "cues": [
+    {
+      "t": 12.0,
+      "dur": 5.28,
+      "text": "Estás suspendido en lo abierto. El cuerpo ya no pesa: es luz, es polvo fino.",
+      "i": 1
+    },
+    {
+      "t": 45.28,
+      "dur": 4.78,
+      "text": "Respira. El espacio te sostiene igual que el suelo, pero sin bordes.",
+      "i": 2
+    },
+    {
+      "t": 72.06,
+      "dur": 8.36,
+      "text": "Delante hay un camino de estrellas. Empiezas a avanzar, muy despacio, sin esfuerzo.",
+      "i": 3
+    },
+    {
+      "t": 108.42,
+      "dur": 6.64,
+      "text": "Dejas que ese avance sea suave, constante, como una marea.",
+      "i": 4
+    },
+    {
+      "t": 163.05,
+      "dur": 8.31,
+      "text": "A los lados, nubes de color: nebulosas, apenas densas, que se atraviesan sin choque.",
+      "i": 5
+    },
+    {
+      "t": 189.36,
+      "dur": 4.21,
+      "text": "Si algo se acerca, se vuelve partícula y se mezcla con lo que eres.",
+      "i": 6
+    },
+    {
+      "t": 235.56,
+      "dur": 2.59,
+      "text": "No hay nada que esquivar. Todo es transitable.",
+      "i": 7
+    },
+    {
+      "t": 272.15,
+      "dur": 6.53,
+      "text": "Más adelante, un planeta. Un globo silencioso, con su propio brillo.",
+      "i": 8
+    },
+    {
+      "t": 298.68,
+      "dur": 6.58,
+      "text": "Te acercas sin prisa. Su superficie, que parecía firme, se abre en granos de luz.",
+      "i": 9
+    },
+    {
+      "t": 333.26,
+      "dur": 6.22,
+      "text": "Lo atraviesas. Lo sólido se deshace y queda solo un campo, y sigues.",
+      "i": 10
+    },
+    {
+      "t": 389.48,
+      "dur": 5.04,
+      "text": "A lo lejos, un pozo oscuro, ceñido por un anillo de fuego quieto.",
+      "i": 11
+    },
+    {
+      "t": 416.52,
+      "dur": 8.86,
+      "text": "Un agujero negro. No hace falta llegar al centro. Basta con pasar a su lado, en calma.",
+      "i": 12
+    },
+    {
+      "t": 453.38,
+      "dur": 11.52,
+      "text": "La luz se curva con suavidad. El anillo late, lento. Tú sigues, entero, en partículas.",
+      "i": 13
+    },
+    {
+      "t": 510.9,
+      "dur": 4.49,
+      "text": "Y entonces aparece la Tierra. Azul, viva, conocida.",
+      "i": 14
+    },
+    {
+      "t": 533.39,
+      "dur": 6.77,
+      "text": "Te acercas a ella como a un rostro. Contornos, océanos, una piel de luz.",
+      "i": 15
+    },
+    {
+      "t": 564.16,
+      "dur": 9.46,
+      "text": "En su superficie hay destellos: ciudades, presencias, gente hecha de puntos brillantes.",
+      "i": 16
+    },
+    {
+      "t": 601.61,
+      "dur": 3.84,
+      "text": "No te detienes sobre ellos. Te acercas hasta entrar.",
+      "i": 17
+    },
+    {
+      "t": 637.45,
+      "dur": 10.21,
+      "text": "La Tierra se disuelve a tu paso. Las presencias también: de forma a partícula, de partícula a espacio.",
+      "i": 18
+    },
+    {
+      "t": 683.67,
+      "dur": 3.94,
+      "text": "Atraviesas el planeta y sales al otro lado. Nada te ha retenido.",
+      "i": 19
+    },
+    {
+      "t": 733.61,
+      "dur": 4.55,
+      "text": "Ahora el universo entero se comporta igual: lo que era cuerpo celeste se vuelve vuelo de luz.",
+      "i": 20
+    },
+    {
+      "t": 762.16,
+      "dur": 4.36,
+      "text": "Estás hecho del mismo material. El lugar y tú ya no se distinguen.",
+      "i": 21
+    },
+    {
+      "t": 814.52,
+      "dur": 4.96,
+      "text": "El campo se ensancha desde ti, en todas las direcciones.",
+      "i": 22
+    },
+    {
+      "t": 847.48,
+      "dur": 5.25,
+      "text": "Quédate en ese espacio amplio, entre estrellas que ya no están fuera.",
+      "i": 23
+    },
+    {
+      "t": 910.73,
+      "dur": 4.13,
+      "text": "Cuando quieras, puedes volver, despacio, a tu respiración.",
+      "i": 24
+    }
+  ]
+}

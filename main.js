@@ -1,17 +1,21 @@
 // Cuerpo de luz · prototipo WebXR (una persona) · three.js r170
 // Sin build: se sirve tal cual. Pensado para el navegador de Meta Quest 1/2/3.
 import * as THREE from 'three';
-import GUION from './guion-visual.js';
+import GUION_RELOJ from './guion-visual.js';
+import GUION_SANACION from './guion-sanacion.js';
+import GUION_COSICO from './guion-cosmico.js';
 
 const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'blanco', 'tonos'];
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', blanco: 'Blanco infinito', tonos: 'Tonos suaves' };
+const SCENES = ['negro', 'universo', 'blanco', 'tonos', 'expansion', 'abierto', 'atravesar'];
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar' };
+const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
+function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
 const COLOR_NAMES = { estilo: 'Del estilo', azul: 'Azul', violeta: 'Violeta', rosa: 'Rosa', dorado: 'Dorado', agua: 'Verde agua', blanco: 'Blanco' };
-const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2 };
+const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza' };
 try {
   const raw = JSON.parse(localStorage.getItem(STORE) || 'null');
   if (raw && typeof raw === 'object') { Object.assign(prefs, raw); if (raw.ver !== 2 && prefs.mode === 'auto') prefs.mode = '0'; }  // nada rota solo por defecto
@@ -22,12 +26,34 @@ if (params.get('med') === 'guiada' || params.get('med') === 'personalizada') pre
 let gOn = prefs.meditation === 'guiada';           // meditación guiada seleccionada
 let gw = gOn ? 1 : 0, gPw = gOn ? 0 : 1;            // pesos visuales guiada / personalizada (se suavizan)
 let gHm = 1, gCm = 1, gDm = 1;                      // multiplicadores guiados de manos, núcleo y polvo
+if (typeof prefs.frasesTexto !== 'string') prefs.frasesTexto = FRASES_DEFAULT;
+prefs.frasesOn = prefs.frasesOn === true || prefs.frasesOn === 'on' || prefs.frasesOn === 1;
 if (!SCENES.includes(prefs.scene)) prefs.scene = 'negro';
 if (!COLOR_IDS.includes(prefs.color)) prefs.color = 'estilo';
 prefs.trunk = prefs.trunk !== false && prefs.trunk !== 'off' && prefs.trunk !== 0;
-if (SCENES.includes(params.get('scene'))) prefs.scene = params.get('scene');
+const fondo = params.get('fondo') || params.get('scene');
+if (fondo === 'expansion' || fondo === 'expansión') prefs.scene = 'expansion';
+else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
+else if (SCENES.includes(fondo)) prefs.scene = fondo;
+const abiertoParam = parseFloat(params.get('abierto') || params.get('disol') || '');
+if (abiertoParam >= 3 && abiertoParam <= 12) prefs.abiertoMin = abiertoParam;
+prefs.abiertoMin = Math.min(12, Math.max(3, +prefs.abiertoMin || 6.5));
 if (COLOR_IDS.includes(params.get('color'))) prefs.color = params.get('color');
 if (params.get('trunk') === '0') prefs.trunk = false;
+if (params.get('frases') === '0' || params.get('frases') === 'off') prefs.frasesOn = false;
+if (params.get('frases') === '1' || params.get('frases') === 'on') prefs.frasesOn = true;
+prefs.guia = (prefs.guia === 'reloj' || prefs.guia === 'cosmico') ? prefs.guia : 'sanacion';
+const guiaP = params.get('guia') || params.get('guion');
+if (guiaP === 'reloj' || guiaP === 'anterior' || guiaP === 'audio') prefs.guia = 'reloj';
+if (guiaP === 'sanacion' || guiaP === 'voz') prefs.guia = 'sanacion';
+if (guiaP === 'cosmico' || guiaP === 'viaje') prefs.guia = 'cosmico';
+prefs.manosDeshacer = prefs.manosDeshacer === true || prefs.manosDeshacer === 'on' || prefs.manosDeshacer === 1;
+if (params.get('manos') === '1' || params.get('manos') === 'on' || params.get('manos') === 'deshacen') prefs.manosDeshacer = true;
+if (params.get('manos') === '0' || params.get('manos') === 'off') prefs.manosDeshacer = false;
+prefs.atravesarVar = prefs.atravesarVar === 'naturaleza' ? 'naturaleza' : 'plaza';
+const lugarP = params.get('lugar') || params.get('atravesar');
+if (lugarP === 'plaza' || lugarP === 'naturaleza') { prefs.atravesarVar = lugarP; prefs.scene = 'atravesar'; }
+if (fondo === 'atravesar' || fondo === 'lugar') prefs.scene = 'atravesar';
 prefs.speed = SPEED[prefs.speed] ? prefs.speed : 'lento';
 prefs.pulse = Math.min(8, Math.max(4, +prefs.pulse || 4));
 prefs.brightness = Math.min(1.4, Math.max(0.4, +prefs.brightness || 1));
@@ -54,7 +80,7 @@ renderer.xr.setFramebufferScaleFactor(1.2);  // 120 % de la nativa (supermuestre
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
-const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 60);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.08, 240);
 
 /* ----------------------------------------------------------------- estados */
 const C = (h) => new THREE.Color(h);
@@ -271,15 +297,34 @@ const dustPts = makePoints(dustGeo, dustMat);
 /* ------------------------------------------------ espacio: cielo y estrellas */
 const env = {
   top: new THREE.Color(0, 0, 0), mid: new THREE.Color(0, 0, 0), bot: new THREE.Color(0, 0, 0), acc: new THREE.Color(0, 0, 0),
-  star: 0, light: 0, dust: 1,
+  star: 0, light: 0, dust: 1, expand: 0, abierto: 0,
 };
-const envT = { top: new THREE.Color(), mid: new THREE.Color(), bot: new THREE.Color(), acc: new THREE.Color(), star: 0, light: 0, dust: 1 };
+const abierto = { p: 0, vis: 0, t: 0, dur: 390, t0: null, reset() {}, seek() {}, setMin() {} };
+const envT = { top: new THREE.Color(), mid: new THREE.Color(), bot: new THREE.Color(), acc: new THREE.Color(), star: 0, light: 0, dust: 1, expand: 0, abierto: 0 };
 function sceneTargets(id, time) {
   const T = envT;
-  T.acc.setRGB(0, 0, 0);
+  T.acc.setRGB(0, 0, 0); T.expand = 0; T.abierto = 0;
   if (id === 'universo') {
     T.top.setRGB(0.004, 0.006, 0.022); T.mid.setRGB(0.010, 0.010, 0.034); T.bot.setRGB(0.002, 0.002, 0.012);
     T.acc.setRGB(0.006, 0.003, 0.012); T.star = 1; T.light = 0; T.dust = 0.35;
+  } else if (id === 'expansion') {
+    T.top.setRGB(0.005, 0.006, 0.028); T.mid.setRGB(0.012, 0.010, 0.040); T.bot.setRGB(0.002, 0.002, 0.014);
+    T.acc.setRGB(0.010, 0.004, 0.018); T.star = 0; T.light = 0; T.dust = 0.28; T.expand = 1;
+  } else if (id === 'abierto') {
+    const p = abierto.p, q = 1 - p;
+    T.top.setRGB(0.28 * q + 0.004 * p, 0.32 * q + 0.006 * p, 0.34 * q + 0.022 * p);
+    T.mid.setRGB(0.22 * q + 0.010 * p, 0.26 * q + 0.010 * p, 0.27 * q + 0.034 * p);
+    T.bot.setRGB(0.10 * q + 0.002 * p, 0.12 * q + 0.002 * p, 0.10 * q + 0.012 * p);
+    T.acc.setRGB(0.02 * q + 0.006 * p, 0.03 * q + 0.003 * p, 0.02 * q + 0.012 * p);
+    T.star = p * p; T.light = 0; T.dust = 0.22 * q; T.expand = 0; T.abierto = 1;
+  } else if (id === 'atravesar') {
+    const p = (typeof atr !== 'undefined') ? atr.p : 0, q = 1 - p;
+    const nature = prefs.atravesarVar === 'naturaleza';
+    T.top.setRGB((nature ? 0.20 : 0.30) * q + 0.01 * p, (nature ? 0.28 : 0.28) * q + 0.012 * p, (nature ? 0.22 : 0.32) * q + 0.03 * p);
+    T.mid.setRGB((nature ? 0.16 : 0.24) * q + 0.01 * p, (nature ? 0.22 : 0.22) * q + 0.01 * p, (nature ? 0.16 : 0.26) * q + 0.03 * p);
+    T.bot.setRGB((nature ? 0.08 : 0.12) * q, (nature ? 0.10 : 0.10) * q, (nature ? 0.06 : 0.12) * q);
+    T.acc.setRGB(0.03 * q + 0.01 * p, 0.03 * q + 0.008 * p, 0.04 * q + 0.02 * p);
+    T.star = p * p * 0.7; T.light = 0; T.dust = 0.3 * q; T.expand = 0;
   } else if (id === 'blanco') {
     T.top.setRGB(1, 1, 1); T.mid.setRGB(0.985, 0.988, 1); T.bot.setRGB(0.925, 0.935, 0.965);
     T.star = 0; T.light = 1; T.dust = 0.3;
@@ -298,7 +343,7 @@ function stepEnv(dt, time, snap) {
   sceneTargets(prefs.scene, time);
   const k = snap ? 1 : 1 - Math.exp(-dt / 1.1), T = envT;
   env.top.lerp(T.top, k); env.mid.lerp(T.mid, k); env.bot.lerp(T.bot, k); env.acc.lerp(T.acc, k);
-  env.star += (T.star - env.star) * k; env.light += (T.light - env.light) * k; env.dust += (T.dust - env.dust) * k;
+  env.star += (T.star - env.star) * k; env.light += (T.light - env.light) * k; env.dust += (T.dust - env.dust) * k; env.expand += (T.expand - env.expand) * k; env.abierto += (T.abierto - env.abierto) * k;
 }
 const skyMat = new THREE.ShaderMaterial({
   uniforms: { uTop: { value: env.top }, uMid: { value: env.mid }, uBot: { value: env.bot }, uAcc: { value: env.acc }, uT: { value: 0 } },
@@ -359,6 +404,92 @@ void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; 
 });
 const stars = new THREE.Points(starGeo, starMat);
 stars.renderOrder = -90; stars.frustumCulled = false; stars.visible = false; scene.add(stars);
+
+/* Universo en expansión: capa propia. El fondo «Universo» no se toca. Todo el movimiento va en el shader (barato en Quest). */
+const EXP_N = 1100, NEB_N = 48;
+const expGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(EXP_N * 3), Z = new Float32Array(EXP_N), S = new Float32Array(EXP_N), Cc = new Float32Array(EXP_N * 3);
+  for (let i = 0; i < EXP_N; i++) {
+    const d = new THREE.Vector3(randn(), randn(), randn()).normalize();
+    P[i * 3] = d.x; P[i * 3 + 1] = d.y; P[i * 3 + 2] = d.z;
+    Z[i] = 0.045 + Math.pow(rnd(), 3) * 0.11;
+    S[i] = rnd();
+    const tk = rnd(), br = 0.42 + rnd() * 0.5;
+    const col = tk < 0.55 ? [0.72, 0.84, 1] : tk < 0.82 ? [1, 1, 1] : [1, 0.88, 0.75];
+    Cc[i * 3] = col[0] * br; Cc[i * 3 + 1] = col[1] * br; Cc[i * 3 + 2] = col[2] * br;
+  }
+  expGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  expGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  expGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  expGeo.setAttribute('aCol', new THREE.BufferAttribute(Cc, 3));
+  expGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const expMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 } },
+  vertexShader: `attribute float aSize, aSeed; attribute vec3 aCol; uniform float uH, uTime, uAlpha; varying vec3 vC; varying float vA;
+void main(){
+  float cyc = 100.0 + aSeed * 60.0;
+  float life = fract(aSeed * 0.97 + uTime / cyc);
+  float u = life * life * (3.0 - 2.0 * life);
+  float r = mix(7.5, 44.0, u);
+  vec3 p = position * r;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float w = max(gl_Position.w, 0.1);
+  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, 1.5, 10.0);
+  float fade = smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.72, 1.0, life));
+  vA = uAlpha * fade * 0.82; vC = aCol;
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = (1.0 - r); a *= a; gl_FragColor = vec4(vC * a * vA, 1.0); }`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const expStars = new THREE.Points(expGeo, expMat);
+expStars.renderOrder = -91; expStars.frustumCulled = false; expStars.visible = false; scene.add(expStars);
+
+const nebGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(NEB_N * 3), Z = new Float32Array(NEB_N), S = new Float32Array(NEB_N), Cc = new Float32Array(NEB_N * 3);
+  for (let i = 0; i < NEB_N; i++) {
+    const d = new THREE.Vector3(randn(), randn() * 0.7, randn()).normalize();
+    P[i * 3] = d.x; P[i * 3 + 1] = d.y; P[i * 3 + 2] = d.z;
+    Z[i] = 1.6 + rnd() * 2.8;
+    S[i] = rnd();
+    const tk = rnd(), br = 0.10 + rnd() * 0.12;
+    const col = tk < 0.4 ? [0.25, 0.32, 0.75] : tk < 0.75 ? [0.45, 0.22, 0.70] : [0.55, 0.30, 0.42];
+    Cc[i * 3] = col[0] * br; Cc[i * 3 + 1] = col[1] * br; Cc[i * 3 + 2] = col[2] * br;
+  }
+  nebGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  nebGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  nebGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  nebGeo.setAttribute('aCol', new THREE.BufferAttribute(Cc, 3));
+  nebGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const nebMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 } },
+  vertexShader: `attribute float aSize, aSeed; attribute vec3 aCol; uniform float uH, uTime, uAlpha; varying vec3 vC; varying float vA;
+void main(){
+  float cyc = 150.0 + aSeed * 70.0;
+  float life = fract(aSeed * 0.93 + uTime / cyc);
+  float u = life * life * (3.0 - 2.0 * life);
+  float r = mix(10.0, 38.0, u);
+  vec3 p = position * r;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float w = max(gl_Position.w, 0.1);
+  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, 12.0, 90.0);
+  float fade = smoothstep(0.0, 0.16, life) * (1.0 - smoothstep(0.68, 1.0, life));
+  vA = uAlpha * fade; vC = aCol;
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = 1.0 - r; a = a * a * (3.0 - 2.0 * a); gl_FragColor = vec4(vC * a * vA, 1.0); }`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const expNeb = new THREE.Points(nebGeo, nebMat);
+expNeb.renderOrder = -92; expNeb.frustumCulled = false; expNeb.visible = false; scene.add(expNeb);
 
 /* --------------------------------------- tronco de energía (volumen continuo) */
 const TORSO_VERT = `uniform float uTime; varying vec3 vP, vN, vV; varying float vD;
@@ -449,6 +580,8 @@ function switchState(dir) {
   setState(stateIdx + dir);
 }
 addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'TEXTAREA' || tag === 'INPUT' || (e.target && e.target.isContentEditable)) return;
   if (gOn) {
     if (e.key === 'ArrowRight') { guided.nudge(5); return; }
     if (e.key === 'ArrowLeft') { guided.nudge(-5); return; }
@@ -502,15 +635,28 @@ function placePreviewCamera() {
   // en la guiada no hay espejos: el visor encuadra el cuerpo entero (de pies a cabeza)
   const mid = cur.mirrorDist * 0.5 * prefs.space * (1 - 0.85 * gw);
   const want = new THREE.Vector3(0, 1.20 - 0.36 * gw, -mid);
-  orbit.target.lerp(want, 0.08);
   const aspect = Math.max(camera.aspect || 1, 0.28);
   const portrait = aspect < 0.86;
-  const az0 = portrait ? 0.62 : 1.12;
+  let az0 = portrait ? 0.62 : 1.12;
+  let halfW = mid * 0.62, halfH = 1.02 + 0.22 * gw;
+  const cosm = typeof gOn !== 'undefined' && gOn && prefs.guia === 'cosmico' && gw > 0.15;
+  if (cosm) {
+    // Vista tipo visor (2D): la cámara queda junto a la cabeza y mira al frente.
+    orbit.target.set(0, 1.45, -18);
+    camera.position.set(0.15, 1.7, 2.4);
+    camera.lookAt(orbit.target);
+    if (camera.view && camera.view.enabled) camera.clearViewOffset();
+    return;
+  } else if (prefs.scene === 'abierto' || prefs.scene === 'atravesar') {
+    want.set(0, 1.45, prefs.scene === 'atravesar' ? -5.5 : -7);
+    az0 = 0.22;
+    halfW = 7; halfH = 2.6;
+  }
+  orbit.target.lerp(want, 0.12);
   const tm = mt(time);
-  const az = az0 + (orbit.az - 1.12) + Math.sin(tm * 0.06) * 0.18;
-  const el = orbit.el + (portrait ? 0.06 : 0) + Math.sin(tm * 0.045 + 1.1) * 0.06;
-  const halfW = mid * Math.abs(Math.sin(az)) + 0.62;
-  const halfH = 1.02 + 0.22 * gw;
+  const az = az0 + (orbit.az - 1.12) * (cosm ? 0.15 : 1) + Math.sin(tm * 0.06) * (cosm ? 0.04 : 0.18);
+  const el = (cosm || prefs.scene === 'abierto' || prefs.scene === 'atravesar' ? 0.04 : 0) + orbit.el + (portrait ? 0.06 : 0) + Math.sin(tm * 0.045 + 1.1) * (cosm ? 0.02 : 0.06);
+  halfW = halfW * Math.max(Math.abs(Math.sin(az)), 0.35) + (cosm ? 2 : 0.62);
   const vFov = camera.fov * Math.PI / 180;
   const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
   const fitH = halfH / Math.tan(vFov / 2);
@@ -724,7 +870,8 @@ function updateMirror() {
    Un reloj propio (0:00 = «Empieza») recorre las claves de guion-visual.js.
    No oye ni lleva audio: el audio lo pone Raúl por sus auriculares.
    ====================================================================== */
-const GD = GUION.duracion;
+let GUION = GUION_SANACION;
+let GD = GUION.duracion;
 const AX_Y = [-0.10, -0.28, -0.48, -0.70, -0.95, -1.35, -1.65];     // anclas del eje: cabeza, garganta, pecho, abdomen, pelvis, piernas, pies
 const SC = ['m', 'br', 'ta', 'ha', 'ca', 'cs', 'cpm', 'amp', 'hold', 'rad', 'smoke', 'ab', 'sp', 'ss', 'mu', 'melt', 'spr', 'wh', 'dust', 'ag', 'ah'];
 const SC0 = [1, 1, 1, 1, 1, 1, 6, 0.5, 0, 0, 0, 0, 0, 0.05, 0, 0, 1, 0, 1, 0.3, 0];
@@ -748,48 +895,77 @@ function evalCh(c, t) {
   return e.f + (e.v - e.f) * (u * u * u * (u * (u * 6 - 15) + 10));
 }
 function pushEv(c, s, d, v) { EV[c].push({ s, e: s + d, v, f: evalCh(c, s) }); }
-for (const key of GUION.claves) {
-  const d = key.d == null ? 8 : key.d;
-  for (const k in key) {
-    if (k === 't' || k === 'd') continue;
-    const v = key[k];
-    if (k === 'pal') GUION.paletas[v].forEach((hex, ci) => { const col = new THREE.Color(hex); pushEv(CH.p0 + ci * 3, key.t, d, col.r); pushEv(CH.p0 + ci * 3 + 1, key.t, d, col.g); pushEv(CH.p0 + ci * 3 + 2, key.t, d, col.b); });
-    else if (Array.isArray(v)) v.forEach((x, i) => pushEv(CH[k + i], key.t, d, x));
-    else pushEv(CH[k], key.t, d, v);
+function loadGuion(g) {
+  GUION = g; GD = g.duracion;
+  for (let i = 0; i < NCH; i++) EV[i].length = 0;
+  for (const key of GUION.claves) {
+    const d = key.d == null ? 8 : key.d;
+    for (const k in key) {
+      if (k === 't' || k === 'd') continue;
+      const v = key[k];
+      if (k === 'pal') GUION.paletas[v].forEach((hex, ci) => { const col = new THREE.Color(hex); pushEv(CH.p0 + ci * 3, key.t, d, col.r); pushEv(CH.p0 + ci * 3 + 1, key.t, d, col.g); pushEv(CH.p0 + ci * 3 + 2, key.t, d, col.b); });
+      else if (Array.isArray(v)) v.forEach((x, i) => pushEv(CH[k + i], key.t, d, x));
+      else pushEv(CH[k], key.t, d, v);
+    }
   }
+  if (GS) for (let i = 0; i < NCH; i++) GTG[i] = GS[i] = evalCh(i, 0);
 }
 const GS = new Float32Array(NCH);     // valores suavizados que se usan
 const GTG = new Float32Array(NCH);    // objetivo en el instante actual del reloj
-for (let i = 0; i < NCH; i++) GTG[i] = GS[i] = evalCh(i, 0);
+loadGuion(prefs.guia === 'cosmico' ? GUION_COSICO : prefs.guia === 'reloj' ? GUION_RELOJ : GUION_SANACION);
 const mmss = (t) => { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 function phaseLabel(t) { let l = GUION.fases[0][1]; for (const f of GUION.fases) if (f[0] <= t) l = f[1]; return l; }
 
 // reloj: idle (aún no pulsado «Empieza») · run · pause · end
+const guiaAud = new Audio(); guiaAud.preload = 'auto'; guiaAud.crossOrigin = 'anonymous';
+function guiaSrc() {
+  if (prefs.guia === 'sanacion') return './audio/espacio-de-sanacion.mp3';
+  if (prefs.guia === 'cosmico') return './audio/viaje-cosmico.mp3';
+  return '';
+}
+function syncGuiaAudio(forceSeek) {
+  const srcWant = guiaSrc();
+  if (!srcWant || !gOn) { if (!guiaAud.paused) try { guiaAud.pause(); } catch (e) {} return; }
+  const curSrc = guiaAud.getAttribute('src') || '';
+  if (!curSrc.endsWith(srcWant.replace('./', '')) && curSrc !== srcWant) {
+    guiaAud.src = srcWant; try { guiaAud.load(); } catch (e) {}
+  }
+  guiaAud.volume = 0.86;
+  if (guided.state === 'idle') { if (!guiaAud.paused) try { guiaAud.pause(); } catch (e) {} return; }
+  if (forceSeek || Math.abs((guiaAud.currentTime || 0) - guided.t) > 0.4) {
+    try { guiaAud.currentTime = Math.max(0, guided.t); } catch (e) {}
+  }
+  if (guided.state === 'run') { if (guiaAud.paused) guiaAud.play().catch(() => {}); }
+  else if (!guiaAud.paused) try { guiaAud.pause(); } catch (e) {}
+}
 const guided = {
   state: 'idle', t: 0, last: 0, rev: 0,
-  start() { this.t = 0; this.state = 'run'; this.last = performance.now(); this.rev++; },
+  start() { this.t = 0; this.state = 'run'; this.last = performance.now(); this.rev++; syncGuiaAudio(true); },
   toggle() {
     if (this.state === 'run') { this.state = 'pause'; this.rev++; }
     else if (this.state === 'pause') { this.state = 'run'; this.last = performance.now(); this.rev++; }
-    else if (this.state === 'end') this.restart();
+    else if (this.state === 'end') { this.restart(); return; }
+    syncGuiaAudio(true);
   },
   nudge(s) {
     if (this.state === 'idle') return;
     this.t = clamp(this.t + s, 0, GD);
     if (this.state === 'end' && this.t < GD) { this.state = 'run'; this.last = performance.now(); }
-    this.rev++;
+    this.rev++; syncGuiaAudio(true);
   },
-  restart() { this.t = 0; this.state = 'run'; this.last = performance.now(); this.rev++; },
+  restart() { this.t = 0; this.state = 'run'; this.last = performance.now(); this.rev++; syncGuiaAudio(true); },
   seek(t, snap = true, run = false) {
     this.t = clamp(t, 0, GD); this.state = run ? 'run' : 'pause'; this.last = performance.now(); this.rev++;
     if (snap) { guidedSample(this.t); GS.set(GTG); gSnap = true; }
+    syncGuiaAudio(true);
   },
-  pauseIfRunning() { if (this.state === 'run') { this.state = 'pause'; this.rev++; } },
+  pauseIfRunning() { if (this.state === 'run') { this.state = 'pause'; this.rev++; syncGuiaAudio(false); } },
   tick() {
     if (this.state !== 'run') return;
     const now = performance.now();
     this.t += Math.min(5, (now - this.last) / 1000); this.last = now;
     if (this.t >= GD) { this.t = GD; this.state = 'end'; this.rev++; }
+    syncGuiaAudio(false);
   },
   get label() { return this.state === 'idle' ? '' : phaseLabel(this.t); },
 };
@@ -1064,6 +1240,874 @@ function updateGuidedBody(dt, time, pf, br) {
     grMat.uniforms.uAlpha.value = 0.55 * brE * gw * pf;
   }
 }
+/* --------------------------------------------- Frases de luz */
+const FP_MAX = 1600;
+const fpCan = document.createElement('canvas'); fpCan.width = 1024; fpCan.height = 256;
+const fpCtx = fpCan.getContext('2d');
+const fpTex = new THREE.CanvasTexture(fpCan);
+fpTex.colorSpace = THREE.SRGBColorSpace; fpTex.minFilter = THREE.LinearFilter; fpTex.magFilter = THREE.LinearFilter; fpTex.needsUpdate = true;
+const fpGeo = new THREE.PlaneGeometry(1, 0.25);
+const fpMat = new THREE.MeshBasicMaterial({ map: fpTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0, side: THREE.DoubleSide });
+const fpMesh = new THREE.Mesh(fpGeo, fpMat); fpMesh.renderOrder = -20; fpMesh.frustumCulled = false;
+const fpGlow = new THREE.Mesh(fpGeo, new THREE.MeshBasicMaterial({ map: fpTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+fpGlow.scale.set(1.08, 1.25, 1); fpGlow.renderOrder = -21; fpGlow.frustumCulled = false;
+const flGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(FP_MAX * 3), Z = new Float32Array(FP_MAX), S = new Float32Array(FP_MAX), C = new Float32Array(FP_MAX * 3), AG = new Float32Array(FP_MAX);
+  for (let i = 0; i < FP_MAX; i++) { S[i] = Math.random(); AG[i] = 1; C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = 1; Z[i] = 0.028; }
+  flGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  flGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  flGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  flGeo.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
+  flGeo.setAttribute('aAge', new THREE.BufferAttribute(AG, 1));
+  flGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const flMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uPhase: { value: 0 }, uAlpha: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: `attribute float aSize, aSeed, aAge; attribute vec3 aCol; uniform float uH, uPhase, uAlpha; uniform vec3 uTint; varying vec3 vC; varying float vA;
+void main(){
+  float hold = 0.18;
+  float d = clamp((uPhase - hold * (0.35 + 0.65 * aSeed)) / max(0.001, 1.0 - hold * 0.35), 0.0, 1.0);
+  d = d * d * (3.0 - 2.0 * d);
+  vec3 p = position;
+  vec3 dir = vec3(position.x, position.y, 0.03) + vec3(sin(aSeed * 40.0), cos(aSeed * 31.0), sin(aSeed * 17.0) * 0.45) * 0.16;
+  p += dir * d * 1.2;
+  p.y += d * 0.07 * sin(aSeed * 8.0);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float w = max(gl_Position.w, 0.1);
+  gl_PointSize = clamp(aSize * (1.0 + d * 1.8) * projectionMatrix[1][1] * uH * 0.5 / w, 1.4, 26.0);
+  float fade = (1.0 - aAge) * (1.0 - smoothstep(0.55, 1.0, d)) * smoothstep(0.0, 0.06, uPhase);
+  vA = uAlpha * fade; vC = aCol * uTint;
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = 1.0 - r; a *= a; gl_FragColor = vec4(vC * a * vA, 1.0); }`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const flPts = new THREE.Points(flGeo, flMat); flPts.renderOrder = -19; flPts.frustumCulled = false;
+const fraseGrp = new THREE.Group(); fraseGrp.add(fpGlow, fpMesh, flPts); fraseGrp.visible = false; scene.add(fraseGrp);
+
+const frases = {
+  list: parseFrases(prefs.frasesTexto),
+  idx: 0, t: 0, fade: 0, armed: false, text: '',
+  dur: (function () { const v = parseFloat(params.get('fdur')); return v > 2 && v < 240 ? v : 90; })(),
+  setText(s) {
+    prefs.frasesTexto = String(s ?? '');
+    this.list = parseFrases(prefs.frasesTexto);
+    if (this.idx >= this.list.length) this.idx = 0;
+    savePrefs();
+  },
+  bake(text) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    const lines = []; let cur = '';
+    for (const w of words) {
+      const next = cur ? cur + ' ' + w : w;
+      if (next.length > 36 && cur) { lines.push(cur); cur = w; } else cur = next;
+    }
+    if (cur) lines.push(cur);
+    const use = lines.slice(0, 3);
+    fpCtx.clearRect(0, 0, 1024, 256);
+    fpCtx.fillStyle = '#fff'; fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+    const n = Math.max(1, use.length);
+    const fs = n > 2 ? 64 : n > 1 ? 72 : 88;
+    fpCtx.font = '600 ' + fs + 'px system-ui, "Segoe UI", sans-serif';
+    const step = fs * 1.15, y0 = 128 - (n - 1) * step / 2;
+    use.forEach((ln, i) => fpCtx.fillText(ln, 512, y0 + i * step, 980));
+    fpTex.needsUpdate = true;
+    const img = fpCtx.getImageData(0, 0, 1024, 256).data;
+    const raw = [];
+    for (let y = 0; y < 256; y += 3) {
+      for (let x = 0; x < 1024; x += 3) {
+        const v = img[(y * 1024 + x) * 4];
+        if (v > 40) raw.push(x, y, v);
+      }
+    }
+    const stride = Math.max(1, Math.ceil(raw.length / 3 / FP_MAX));
+    const P = flGeo.attributes.position.array, Z = flGeo.attributes.aSize.array, AG = flGeo.attributes.aAge.array, C = flGeo.attributes.aCol.array;
+    let nPts = 0;
+    for (let i = 0; i < raw.length / 3 && nPts < FP_MAX; i += stride, nPts++) {
+      const x = raw[i * 3], y = raw[i * 3 + 1], v = raw[i * 3 + 2] / 255;
+      P[nPts * 3] = (x / 1024 - 0.5);
+      P[nPts * 3 + 1] = -(y / 256 - 0.5) * 0.25;
+      P[nPts * 3 + 2] = 0;
+      Z[nPts] = 0.022 + v * 0.012;
+      AG[nPts] = 0;
+      const w = 0.85 + 0.15 * v;
+      C[nPts * 3] = w; C[nPts * 3 + 1] = w; C[nPts * 3 + 2] = 1;
+    }
+    for (let i = nPts; i < FP_MAX; i++) AG[i] = 1;
+    flGeo.attributes.position.needsUpdate = true; flGeo.attributes.aSize.needsUpdate = true;
+    flGeo.attributes.aAge.needsUpdate = true; flGeo.attributes.aCol.needsUpdate = true;
+    this.text = text; this.nPts = nPts;
+  },
+  place() {
+    const dist = 4.6, fx = -Math.sin(bodyYaw), fz = -Math.cos(bodyYaw);
+    fraseGrp.position.set(head.x + fx * dist, head.y + 0.28, head.z + fz * dist);
+    fraseGrp.scale.setScalar(2.8);
+  },
+  startCurrent() {
+    this.list = parseFrases(prefs.frasesTexto);
+    if (!this.list.length) { this.t = 0; this.text = ''; return; }
+    this.idx = ((this.idx % this.list.length) + this.list.length) % this.list.length;
+    this.t = 0;
+    this.bake(this.list[this.idx]);
+    this.place();
+  },
+  show(i, t) { // pruebas: frase i, segundos transcurridos
+    this.list = parseFrases(prefs.frasesTexto);
+    if (!this.list.length) return;
+    this.idx = ((i % this.list.length) + this.list.length) % this.list.length;
+    this.bake(this.list[this.idx]);
+    this.place();
+    this.t = Math.max(0, t);
+    this.armed = true; this.fade = 1;
+  },
+};
+
+function updateFrases(dt, time) {
+  const want = (prefs.frasesOn && frases.list.length > 0) || (prefs.frasesOn && parseFrases(prefs.frasesTexto).length > 0) ? 1 : 0;
+  if (want && !frases.list.length) frases.list = parseFrases(prefs.frasesTexto);
+  frases.fade += (want - frases.fade) * (1 - Math.exp(-dt / 0.45));
+  const vis = frases.fade > 0.01;
+  fraseGrp.visible = vis;
+  if (!vis) { frases.armed = false; return; }
+  if (!frases.armed) { frases.startCurrent(); frases.armed = true; }
+  if (!frases.list.length) return;
+  frases.t += dt;
+  if (frases.t >= frases.dur) {
+    frases.idx = (frases.idx + 1) % Math.max(1, frases.list.length);
+    frases.startCurrent();
+  }
+  const u = clamp(frases.t / frases.dur, 0, 1);
+  let pa = 0;
+  if (u < 0.06) pa = u / 0.06;
+  else if (u < 0.22) pa = 1;
+  else if (u < 0.55) pa = 1 - (u - 0.22) / 0.33;
+  const light = env.light > 0.5;
+  flMat.uniforms.uTint.value.set(light ? 0x2a3870 : 0xffffff);
+  fpMat.color.set(light ? 0x2a3870 : 0xffffff);
+  fpMat.opacity = pa * frases.fade * (light ? 0.88 : 0.94);
+  fpGlow.material.opacity = (0.2 + 0.18 * pa) * (1 - Math.max(0, u - 0.28) / 0.72) * frases.fade * (light ? 0.35 : 1);
+  flMat.uniforms.uPhase.value = u;
+  flMat.uniforms.uAlpha.value = frases.fade * (light ? 0.65 : 1);
+  fraseGrp.quaternion.copy(camera.quaternion);
+}
+
+/* ------------------------- Disolución en lo abierto (bosque · camino · niebla) */
+const AB_DEF_MIN = 6.5;
+abierto.dur = (prefs.abiertoMin || AB_DEF_MIN) * 60;
+abierto.t0 = null;
+abierto.reset = function (at) {
+  this.t = at || 0;
+  this.t0 = null;
+  this.p = clamp(this.t / this.dur, 0, 1);
+};
+abierto.seek = function (sec) { this.reset(sec); this.t0 = performance.now() / 1000 - this.t; };
+abierto.setMin = function (m) {
+  prefs.abiertoMin = Math.min(12, Math.max(3, +m || AB_DEF_MIN));
+  this.dur = prefs.abiertoMin * 60;
+  savePrefs();
+};
+
+const TREE_N = 32, FIG_N = 5, FOG_N = 40, ABP_N = 360;
+const trunkGeo = new THREE.CylinderGeometry(0.11, 0.18, 1.35, 5, 1);
+trunkGeo.translate(0, 0.675, 0);
+const crownGeo = new THREE.IcosahedronGeometry(1, 0);
+const abVert = `attribute float aOff; varying vec3 vW; varying float vOff;
+void main(){
+  vOff = aOff;
+  vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  vW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const abFrag = `precision mediump float;
+uniform vec3 uFogC; uniform float uFog, uProg, uTime, uAlpha;
+uniform vec3 uCol;
+varying vec3 vW; varying float vOff;
+void main(){
+  float d = smoothstep(0.0, 0.22, uProg - vOff);
+  float n = fract(sin(dot(vW.xz, vec2(12.9898, 78.233)) + vOff * 17.0) * 43758.5453);
+  float cut = d * 1.2;
+  if (n < cut) discard;
+  float edge = smoothstep(cut, cut + 0.12, n);
+  vec3 col = mix(uCol, vec3(0.85, 0.92, 1.0) * 1.35, 1.0 - edge);
+  float dist = length(vW - cameraPosition);
+  float fog = 1.0 - exp(-uFog * dist);
+  col = mix(col, uFogC, clamp(fog, 0.0, 0.85) * (1.0 - uProg * 0.75));
+  float a = uAlpha * mix(1.0, 0.0, smoothstep(0.85, 1.0, d));
+  if (a < 0.03) discard;
+  gl_FragColor = vec4(col * a, a);
+}`;
+function makeAbMat(col) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uCol: { value: new THREE.Color(col) },
+      uFogC: { value: new THREE.Color(0.22, 0.26, 0.27) },
+      uFog: { value: 0.085 }, uProg: { value: 0 }, uTime: { value: 0 }, uAlpha: { value: 1 },
+    },
+    vertexShader: abVert, fragmentShader: abFrag,
+    transparent: true, depthTest: true, depthWrite: true, toneMapped: false,
+  });
+}
+const trunkMat = makeAbMat(0x3a2a1c), crownMat = makeAbMat(0x1e3a22);
+const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, TREE_N);
+const crowns = new THREE.InstancedMesh(crownGeo, crownMat, TREE_N * 2);
+const tOff = new Float32Array(TREE_N), cOff = new Float32Array(TREE_N * 2);
+const tCol = new Float32Array(TREE_N * 3), cColA = new Float32Array(TREE_N * 2 * 3);
+const treePos = [];
+{
+  const dummy = new THREE.Object3D();
+  let k = 0;
+  for (let i = 0; i < TREE_N; i++) {
+    const side = i % 2 ? 1 : -1;
+    let z = -20 + Math.floor(i / 2) * 2.55 + (rnd() - 0.5) * 0.8;
+    let x = side * (2.15 + rnd() * 4.2);
+    if (Math.hypot(x, z) < 1.8) x += side * 1.4;
+    const s = 0.75 + rnd() * 0.7, rot = rnd() * 6.28, off = 0.16 + rnd() * 0.58;
+    treePos.push(x, z, s, off);
+    tOff[i] = off;
+    dummy.position.set(x, 0, z); dummy.rotation.set(0, rot, (rnd() - 0.5) * 0.08); dummy.scale.set(s, s * (0.9 + rnd() * 0.35), s); dummy.updateMatrix();
+    trunks.setMatrixAt(i, dummy.matrix);
+    for (let c = 0; c < 2; c++, k++) {
+      cOff[k] = off;
+      const cy = 1.15 * s + c * 0.55 * s + rnd() * 0.1;
+      dummy.position.set(x + (rnd() - 0.5) * 0.25 * s, cy, z + (rnd() - 0.5) * 0.25 * s);
+      dummy.rotation.set(rnd() * 0.4, rot + c, rnd() * 0.4);
+      const cs = (0.55 + rnd() * 0.4) * s * (c === 0 ? 1.05 : 0.8);
+      dummy.scale.set(cs * (0.9 + rnd() * 0.25), cs, cs * (0.9 + rnd() * 0.25)); dummy.updateMatrix();
+      crowns.setMatrixAt(k, dummy.matrix);
+    }
+  }
+  trunkGeo.setAttribute('aOff', new THREE.InstancedBufferAttribute(tOff, 1));
+  crownGeo.setAttribute('aOff', new THREE.InstancedBufferAttribute(cOff, 1));
+}
+trunks.frustumCulled = false; crowns.frustumCulled = false; trunks.renderOrder = 0; crowns.renderOrder = 0;
+trunks.visible = crowns.visible = false; scene.add(trunks, crowns);
+
+const figBody = new THREE.CylinderGeometry(0.11, 0.14, 0.62, 6, 1); figBody.translate(0, 0.46, 0);
+const figHead = new THREE.SphereGeometry(0.12, 6, 5); figHead.translate(0, 0.88, 0);
+const figMat = makeAbMat(0x4a4038);
+const figBodies = new THREE.InstancedMesh(figBody, figMat, FIG_N);
+const figHeads = new THREE.InstancedMesh(figHead, figMat, FIG_N);
+{
+  const dummy = new THREE.Object3D();
+  const spots = [[0.5, -6.2, 0.12], [-0.7, -9.5, 0.20], [0.3, -13.0, 0.28], [-0.55, 5.5, 0.18], [0.7, 8.8, 0.34]];
+  const fOff = new Float32Array(FIG_N);
+  for (let i = 0; i < FIG_N; i++) {
+    const [x, z, off] = spots[i]; fOff[i] = off;
+    dummy.position.set(x, 0, z); dummy.rotation.y = (i * 1.7) % 6.28; dummy.scale.setScalar(0.92 + rnd() * 0.18); dummy.updateMatrix();
+    figBodies.setMatrixAt(i, dummy.matrix); figHeads.setMatrixAt(i, dummy.matrix);
+  }
+  figBody.setAttribute('aOff', new THREE.InstancedBufferAttribute(fOff, 1));
+  figHead.setAttribute('aOff', new THREE.InstancedBufferAttribute(fOff, 1));
+}
+figBodies.frustumCulled = false; figHeads.frustumCulled = false; figBodies.visible = figHeads.visible = false;
+scene.add(figBodies, figHeads);
+
+const groundGeo = new THREE.CircleGeometry(32, 32);
+groundGeo.rotateX(-Math.PI / 2);
+const groundMat = new THREE.ShaderMaterial({
+  uniforms: { uProg: { value: 0 }, uAlpha: { value: 1 }, uFogC: { value: new THREE.Color(0.22, 0.26, 0.27) }, uFog: { value: 0.085 } },
+  vertexShader: `varying vec3 vW; varying vec2 vXz; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW=w.xyz; vXz=position.xz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `precision mediump float; varying vec3 vW; varying vec2 vXz; uniform float uProg, uAlpha, uFog; uniform vec3 uFogC;
+void main(){
+  float r = length(vXz);
+  float path = smoothstep(1.35, 0.7, abs(vXz.x)) * (1.0 - smoothstep(24.0, 30.0, abs(vXz.y)));
+  vec3 dirt = vec3(0.11, 0.13, 0.09), track = vec3(0.20, 0.17, 0.12);
+  vec3 col = mix(dirt, track, path);
+  float d = smoothstep(0.55, 1.0, uProg);
+  float n = fract(sin(dot(vXz, vec2(19.1, 7.3))) * 43758.5453);
+  if (n < d * 1.15) discard;
+  float edge = smoothstep(d * 1.15, d * 1.15 + 0.1, n);
+  col = mix(col, vec3(0.8, 0.88, 1.0), (1.0 - edge) * 0.8);
+  float fog = 1.0 - exp(-uFog * length(vW - cameraPosition));
+  col = mix(col, uFogC, clamp(fog, 0.0, 0.8) * (1.0 - uProg * 0.7));
+  float rim = 1.0 - smoothstep(26.0, 32.0, r);
+  float a = uAlpha * rim * (1.0 - smoothstep(0.8, 1.0, d));
+  if (a < 0.03) discard;
+  gl_FragColor = vec4(col * a, a);
+}`,
+  transparent: true, depthTest: true, depthWrite: true, toneMapped: false,
+});
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.frustumCulled = false; ground.renderOrder = -1; ground.visible = false; scene.add(ground);
+
+const fogGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(FOG_N * 3), Z = new Float32Array(FOG_N), S = new Float32Array(FOG_N), C = new Float32Array(FOG_N * 3);
+  for (let i = 0; i < FOG_N; i++) {
+    P[i * 3] = (rnd() - 0.5) * 28; P[i * 3 + 1] = 0.4 + rnd() * 2.8; P[i * 3 + 2] = (rnd() - 0.5) * 28;
+    Z[i] = 2.4 + rnd() * 3.5; S[i] = rnd();
+    const br = 0.12 + rnd() * 0.10;
+    C[i * 3] = 0.55 * br; C[i * 3 + 1] = 0.62 * br; C[i * 3 + 2] = 0.64 * br;
+  }
+  fogGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  fogGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  fogGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  fogGeo.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
+  fogGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const fogMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 } },
+  vertexShader: `attribute float aSize, aSeed; attribute vec3 aCol; uniform float uH, uTime, uAlpha; varying vec3 vC; varying float vA;
+void main(){
+  vec3 p = position;
+  p.x += sin(uTime * 0.04 + aSeed * 8.0) * 0.35;
+  p.z += cos(uTime * 0.03 + aSeed * 5.0) * 0.35;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float w = max(gl_Position.w, 0.1);
+  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, 16.0, 120.0);
+  vA = uAlpha * (0.7 + 0.3 * sin(uTime * 0.15 + aSeed * 10.0)); vC = aCol;
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = 1.0 - r; a = a * a * (3.0 - 2.0 * a); gl_FragColor = vec4(vC * a * vA, 1.0); }`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const fogPts = new THREE.Points(fogGeo, fogMat);
+fogPts.renderOrder = -5; fogPts.frustumCulled = false; fogPts.visible = false; scene.add(fogPts);
+
+const abpGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(ABP_N * 3), AG = new Float32Array(ABP_N), Z = new Float32Array(ABP_N), S = new Float32Array(ABP_N), C = new Float32Array(ABP_N * 3);
+  for (let i = 0; i < ABP_N; i++) { AG[i] = 1; Z[i] = 0.05; S[i] = rnd(); C[i * 3] = 0.85; C[i * 3 + 1] = 0.92; C[i * 3 + 2] = 1; }
+  abpGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  abpGeo.setAttribute('aAge', new THREE.BufferAttribute(AG, 1));
+  abpGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  abpGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  abpGeo.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
+  abpGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const abpMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uAlpha: { value: 0.8 } },
+  vertexShader: `attribute float aSize, aSeed, aAge; attribute vec3 aCol; uniform float uH, uAlpha; varying vec3 vC; varying float vA;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+  float w = max(gl_Position.w, 0.1);
+  gl_PointSize = clamp(aSize * (1.0 + aAge * 1.4) * projectionMatrix[1][1] * uH * 0.5 / w, 1.5, 18.0);
+  vA = uAlpha * (1.0 - aAge); vC = aCol;
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = 1.0 - r; a *= a; gl_FragColor = vec4(vC * a * vA, 1.0); }`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const abpPts = new THREE.Points(abpGeo, abpMat);
+abpPts.renderOrder = 2; abpPts.frustumCulled = false; abpPts.visible = false; scene.add(abpPts);
+const abp = { age: new Float32Array(ABP_N), vel: new Float32Array(ABP_N * 3), next: 0, acc: 0 };
+for (let i = 0; i < ABP_N; i++) abp.age[i] = 1;
+
+function emitAbp(x, y, z) {
+  const i = abp.next; abp.next = (abp.next + 1) % ABP_N;
+  const P = abpGeo.attributes.position.array;
+  P[i * 3] = x + (rnd() - 0.5) * 0.5; P[i * 3 + 1] = y + rnd() * 0.8; P[i * 3 + 2] = z + (rnd() - 0.5) * 0.5;
+  abp.vel[i * 3] = (rnd() - 0.5) * 0.12; abp.vel[i * 3 + 1] = 0.08 + rnd() * 0.18; abp.vel[i * 3 + 2] = (rnd() - 0.5) * 0.12;
+  abp.age[i] = 0;
+  abpGeo.attributes.aAge.array[i] = 0;
+}
+
+function updateAbierto(dt, time) {
+  const want = prefs.scene === 'abierto' ? 1 : 0;
+  abierto.vis += (want - (abierto.vis || 0)) * (1 - Math.exp(-dt / 0.7));
+  if (abierto.vis == null) abierto.vis = want;
+  const vis = abierto.vis > 0.01;
+  trunks.visible = crowns.visible = figBodies.visible = figHeads.visible = ground.visible = fogPts.visible = abpPts.visible = vis;
+  if (!vis) return;
+  if (want) {
+    if (abierto.t0 == null) abierto.t0 = performance.now() / 1000 - abierto.t;
+    abierto.t = Math.min(abierto.dur, performance.now() / 1000 - abierto.t0);
+  }
+  abierto.p = clamp(abierto.t / abierto.dur, 0, 1);
+  const p = abierto.p, a = abierto.vis;
+  const fogAmt = 0.09 * (1 - p * 0.92);
+  const fogC = new THREE.Color().setRGB(0.22 * (1 - p) + 0.01 * p, 0.26 * (1 - p) + 0.01 * p, 0.27 * (1 - p) + 0.034 * p);
+  for (const m of [trunkMat, crownMat, figMat, groundMat]) {
+    m.uniforms.uProg.value = p; m.uniforms.uAlpha.value = a;
+    if (m.uniforms.uFog) m.uniforms.uFog.value = fogAmt;
+    if (m.uniforms.uFogC) m.uniforms.uFogC.value.copy(fogC);
+    if (m.uniforms.uTime) m.uniforms.uTime.value = time;
+  }
+  fogMat.uniforms.uTime.value = time;
+  fogMat.uniforms.uAlpha.value = a * (1 - p) * 0.95;
+  // partículas de disolución: se emiten de los árboles cuyo umbral acaba de cruzarse
+  abp.acc += dt * (8 + 70 * p * (1 - p) * 4) * a;
+  const nEm = Math.min(8, Math.floor(abp.acc)); abp.acc -= nEm;
+  for (let k = 0; k < nEm; k++) {
+    const i = Math.floor(rnd() * TREE_N);
+    const off = tOff[i];
+    if (p > off && p < off + 0.22) emitAbp(treePos[i * 4], 1.1 * treePos[i * 4 + 2], treePos[i * 4 + 1]);
+  }
+  const P = abpGeo.attributes.position.array, AG = abpGeo.attributes.aAge.array;
+  for (let i = 0; i < ABP_N; i++) {
+    if (abp.age[i] >= 1) { AG[i] = 1; continue; }
+    abp.age[i] += dt / 3.2;
+    if (abp.age[i] >= 1) { AG[i] = 1; continue; }
+    const b = i * 3;
+    P[b] += abp.vel[b] * dt; P[b + 1] += abp.vel[b + 1] * dt; P[b + 2] += abp.vel[b + 2] * dt;
+    AG[i] = abp.age[i];
+  }
+  abpGeo.attributes.position.needsUpdate = true; abpGeo.attributes.aAge.needsUpdate = true;
+  abpMat.uniforms.uAlpha.value = 0.75 * a;
+}
+
+
+/* -------------------- Manos que se deshacen (piscina propia; no toca emitHand/updateHands) */
+const MD_N = 280, MD_DUR = 120;
+const mdGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(MD_N * 3), AG = new Float32Array(MD_N), Z = new Float32Array(MD_N), S = new Float32Array(MD_N), C = new Float32Array(MD_N * 3);
+  for (let i = 0; i < MD_N; i++) { AG[i] = 1; Z[i] = 0.035; S[i] = rnd(); C[i * 3] = 0.9; C[i * 3 + 1] = 0.95; C[i * 3 + 2] = 1; }
+  mdGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  mdGeo.setAttribute('aAge', new THREE.BufferAttribute(AG, 1));
+  mdGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  mdGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  mdGeo.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
+  mdGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const mdMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uAlpha: { value: 0.7 } },
+  vertexShader: `attribute float aSize, aSeed, aAge; attribute vec3 aCol; uniform float uH, uAlpha; varying vec3 vC; varying float vA;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+  float w = max(gl_Position.w, 0.1);
+  gl_PointSize = clamp(aSize * (1.0 + aAge * 0.8) * projectionMatrix[1][1] * uH * 0.5 / w, 1.4, 16.0);
+  float hold = 0.45 + aSeed * 0.25;
+  float fall = smoothstep(hold, 1.0, aAge);
+  vA = uAlpha * (1.0 - smoothstep(0.7, 1.0, aAge)); vC = aCol;
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = 1.0 - r; a *= a; gl_FragColor = vec4(vC * a * vA, 1.0); }`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const mdPts = new THREE.Points(mdGeo, mdMat);
+mdPts.frustumCulled = false; mdPts.renderOrder = 3; mdPts.visible = false; scene.add(mdPts);
+const md = { t: 0, w: 0, solid: 1, age: new Float32Array(MD_N), vel: new Float32Array(MD_N * 3), hold: new Float32Array(MD_N), next: 0, acc: 0 };
+for (let i = 0; i < MD_N; i++) md.age[i] = 1;
+function emitMd(x, y, z) {
+  const i = md.next; md.next = (md.next + 1) % MD_N;
+  const P = mdGeo.attributes.position.array;
+  P[i * 3] = x + (rnd() - 0.5) * 0.04; P[i * 3 + 1] = y + (rnd() - 0.5) * 0.04; P[i * 3 + 2] = z + (rnd() - 0.5) * 0.04;
+  md.vel[i * 3] = (rnd() - 0.5) * 0.03; md.vel[i * 3 + 1] = (rnd() - 0.5) * 0.02; md.vel[i * 3 + 2] = (rnd() - 0.5) * 0.03;
+  md.age[i] = 0; md.hold[i] = 0.5 + rnd() * 1.0; // 0.5–1.5 s casi quietas
+  mdGeo.attributes.aAge.array[i] = 0;
+}
+function updateManosDeshacen(dt) {
+  const want = prefs.manosDeshacer ? 1 : 0;
+  md.w += (want - md.w) * (1 - Math.exp(-dt / 0.5));
+  if (prefs.manosDeshacer) md.t += dt; else md.t = Math.max(0, md.t - dt * 2);
+  const u = clamp(md.t / MD_DUR, 0, 1);
+  md.solid = 1 - u * 0.78; // hasta 0.22, luego se mantiene
+  const vis = md.w > 0.01;
+  mdPts.visible = vis;
+  if (!vis) return;
+  md.acc += dt * (4 + 22 * u) * md.w;
+  const nEm = Math.min(8, Math.floor(md.acc)); md.acc -= nEm;
+  if (nEm > 0 && typeof handGeo !== 'undefined') {
+    const P = handGeo.attributes.position.array, A = handGeo.attributes.aAge.array;
+    const tot = A.length;
+    for (let k = 0; k < nEm; k++) {
+      let i = Math.floor(rnd() * tot), guard = 0;
+      while (A[i] >= 0.95 && guard++ < 8) i = Math.floor(rnd() * tot);
+      if (A[i] < 0.95) emitMd(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+      else emitMd(handP[k % 2].x, handP[k % 2].y, handP[k % 2].z);
+    }
+  }
+  const P = mdGeo.attributes.position.array, AG = mdGeo.attributes.aAge.array;
+  for (let i = 0; i < MD_N; i++) {
+    if (md.age[i] >= 1) { AG[i] = 1; continue; }
+    const life = md.hold[i] + 2.2;
+    md.age[i] += dt / life;
+    if (md.age[i] >= 1) { AG[i] = 1; continue; }
+    const a = md.age[i], b = i * 3;
+    const falling = a * life > md.hold[i];
+    if (falling) { md.vel[b + 1] -= 0.55 * dt; md.vel[b] *= 0.99; md.vel[b + 2] *= 0.99; }
+    P[b] += md.vel[b] * dt; P[b + 1] += md.vel[b + 1] * dt; P[b + 2] += md.vel[b + 2] * dt;
+    AG[i] = a;
+  }
+  mdGeo.attributes.position.needsUpdate = true; mdGeo.attributes.aAge.needsUpdate = true;
+  mdMat.uniforms.uAlpha.value = 0.75 * md.w;
+}
+
+/* -------------------- Atravesar y ser el lugar */
+const atr = { p: 0, t: 0, vis: 0, dur: 150, t0: null, body: 1, spread: 1 };
+atr.reset = function () { this.t = 0; this.t0 = null; this.p = 0; };
+atr.seek = function (sec) { this.reset(); this.t = sec; this.t0 = performance.now() / 1000 - sec; this.p = clamp(this.t / this.dur, 0, 1); };
+
+const atrGrp = new THREE.Group(); atrGrp.visible = false; scene.add(atrGrp);
+const atrPlaza = new THREE.Group(), atrNat = new THREE.Group();
+atrGrp.add(atrPlaza, atrNat);
+
+(function buildAtravesar() {
+  const floor = (col, r) => {
+    const g = new THREE.CircleGeometry(r, 24); g.rotateX(-Math.PI / 2);
+    const m = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
+    const mesh = new THREE.Mesh(g, m); mesh.position.y = 0.01; return mesh;
+  };
+  atrPlaza.add(floor(0x2a2a32, 18));
+  // edificios bajos
+  for (let i = 0; i < 8; i++) {
+    const w = 1.4 + rnd() * 1.8, h = 2.2 + rnd() * 3.5, d = 1.2 + rnd() * 1.4;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: 0x3a3d48, transparent: true, opacity: 0.95, toneMapped: false }));
+    const ang = (i / 8) * Math.PI * 2 + 0.2;
+    box.position.set(Math.cos(ang) * 6.5, h / 2, Math.sin(ang) * 6.5 - 4);
+    box.rotation.y = -ang + Math.PI / 2;
+    atrPlaza.add(box);
+  }
+  // figuras en la plaza
+  const body = new THREE.CylinderGeometry(0.12, 0.15, 0.62, 5); body.translate(0, 0.46, 0);
+  const headG = new THREE.SphereGeometry(0.12, 6, 5); headG.translate(0, 0.88, 0);
+  const figM = new THREE.MeshBasicMaterial({ color: 0x5a534c, transparent: true, opacity: 0.95, toneMapped: false });
+  for (let i = 0; i < 10; i++) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(body, figM), new THREE.Mesh(headG, figM));
+    const a = rnd() * Math.PI * 2;
+    const r = 1.4 + rnd() * 3.2;
+    g.position.set(Math.cos(a) * r, 0, Math.sin(a) * r - 3.5);
+    g.rotation.y = rnd() * 6.28;
+    atrPlaza.add(g);
+  }
+  atrNat.add(floor(0x1a2418, 18));
+  // unos árboles y rocas (geometrías ligeras propias, distintas del bosque de disolución)
+  const tr = new THREE.CylinderGeometry(0.1, 0.16, 1.5, 5); tr.translate(0, 0.75, 0);
+  const cr = new THREE.ConeGeometry(0.7, 1.4, 5); cr.translate(0, 1.7, 0);
+  const tm = new THREE.MeshBasicMaterial({ color: 0x3a2a1c, transparent: true, toneMapped: false });
+  const cm = new THREE.MeshBasicMaterial({ color: 0x1d3a22, transparent: true, toneMapped: false });
+  for (let i = 0; i < 14; i++) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(tr, tm), new THREE.Mesh(cr, cm));
+    const a = (i / 14) * Math.PI * 2 + 0.4, r = 3.2 + (i % 3) * 1.8;
+    g.position.set(Math.cos(a) * r, 0, Math.sin(a) * r - 5);
+    g.scale.setScalar(0.8 + rnd() * 0.6);
+    atrNat.add(g);
+  }
+})();
+
+const ATRP_N = 520;
+const atrpGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(ATRP_N * 3), AG = new Float32Array(ATRP_N), Z = new Float32Array(ATRP_N), C = new Float32Array(ATRP_N * 3);
+  for (let i = 0; i < ATRP_N; i++) { AG[i] = 1; Z[i] = 0.06; C[i * 3] = 0.85; C[i * 3 + 1] = 0.92; C[i * 3 + 2] = 1; }
+  atrpGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  atrpGeo.setAttribute('aAge', new THREE.BufferAttribute(AG, 1));
+  atrpGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  atrpGeo.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
+  atrpGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const atrpMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uAlpha: { value: 0.7 } },
+  vertexShader: `attribute float aSize, aAge; attribute vec3 aCol; uniform float uH, uAlpha; varying vec3 vC; varying float vA;
+void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; float w = max(gl_Position.w,0.1);
+  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, 1.5, 22.0); vA = uAlpha * (1.0 - aAge); vC = aCol; }`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord-0.5)*2.0; if(r>1.0) discard; float a=1.0-r; a*=a; gl_FragColor=vec4(vC*a*vA,1.0); }`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const atrpPts = new THREE.Points(atrpGeo, atrpMat);
+atrpPts.frustumCulled = false; atrpPts.renderOrder = 2; atrpPts.visible = false; scene.add(atrpPts);
+const atrp = { age: new Float32Array(ATRP_N), vel: new Float32Array(ATRP_N * 3), next: 0, acc: 0, home: new Float32Array(ATRP_N * 3) };
+for (let i = 0; i < ATRP_N; i++) atrp.age[i] = 1;
+
+function emitAtrp(x, y, z) {
+  const i = atrp.next; atrp.next = (atrp.next + 1) % ATRP_N;
+  const P = atrpGeo.attributes.position.array;
+  P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
+  atrp.home[i * 3] = x; atrp.home[i * 3 + 1] = y; atrp.home[i * 3 + 2] = z;
+  atrp.vel[i * 3] = (rnd() - 0.5) * 0.08; atrp.vel[i * 3 + 1] = 0.04 + rnd() * 0.1; atrp.vel[i * 3 + 2] = (rnd() - 0.5) * 0.08;
+  atrp.age[i] = 0; atrpGeo.attributes.aAge.array[i] = 0;
+}
+
+function updateAtravesar(dt, time) {
+  const want = prefs.scene === 'atravesar' ? 1 : 0;
+  atr.vis += (want - atr.vis) * (1 - Math.exp(-dt / 0.7));
+  const vis = atr.vis > 0.01;
+  atrGrp.visible = atrpPts.visible = vis;
+  if (!vis) { atr.body = 1; atr.spread = 1; return; }
+  if (want) {
+    if (atr.t0 == null) atr.t0 = performance.now() / 1000 - atr.t;
+    atr.t = Math.min(atr.dur, performance.now() / 1000 - atr.t0);
+  }
+  atr.p = clamp(atr.t / atr.dur, 0, 1);
+  const p = atr.p, a = atr.vis;
+  atrPlaza.visible = prefs.atravesarVar !== 'naturaleza';
+  atrNat.visible = !atrPlaza.visible;
+  // planeo suave del lugar hacia/alrededor del usuario (no se mueve la cámara)
+  const z0 = -7.5, z1 = 1.2;
+  const ease = p * p * (3 - 2 * p);
+  atrGrp.position.set(head.x, 0, head.z + z0 + (z1 - z0) * ease);
+  atrGrp.rotation.y = bodyYaw;
+  // disolución conjunta: meshes se hacen luz, aparecen partículas
+  const diss = clamp((p - 0.18) / 0.45, 0, 1);
+  atrGrp.traverse((o) => {
+    if (o.material && o.material.opacity != null) {
+      o.material.opacity = a * (1 - diss * 0.92) * 0.95;
+      /* color se queda; la opacidad basta para la disolución */
+    }
+  });
+  // cuerpo del usuario también se suaviza y se ensancha
+  atr.body = 1 - diss * 0.55;
+  atr.spread = 1 + diss * 0.7 + clamp((p - 0.55) / 0.45, 0, 1) * 0.6;
+  // emitir partículas del lugar y, al final, ensanchar el campo desde la cabeza
+  atrp.acc += dt * (8 + 70 * diss) * a;
+  const nEm = Math.min(10, Math.floor(atrp.acc)); atrp.acc -= nEm;
+  for (let k = 0; k < nEm; k++) {
+    const ang = rnd() * Math.PI * 2, r = 0.6 + rnd() * 5.5;
+    emitAtrp(atrGrp.position.x + Math.cos(ang) * r, 0.3 + rnd() * 2.8, atrGrp.position.z + Math.sin(ang) * r);
+  }
+  const exp = clamp((p - 0.55) / 0.45, 0, 1);
+  const P = atrpGeo.attributes.position.array, AG = atrpGeo.attributes.aAge.array;
+  for (let i = 0; i < ATRP_N; i++) {
+    if (atrp.age[i] >= 1) { AG[i] = 1; continue; }
+    atrp.age[i] += dt / (2.8 + (1 - exp) * 1.2);
+    if (atrp.age[i] >= 1) { AG[i] = 1; continue; }
+    const b = i * 3;
+    P[b] += atrp.vel[b] * dt; P[b + 1] += atrp.vel[b + 1] * dt; P[b + 2] += atrp.vel[b + 2] * dt;
+    if (exp > 0) {
+      const hx = head.x, hy = head.y, hz = head.z, s = 1 + exp * 1.6;
+      P[b] = hx + (P[b] - hx) * (1 + exp * 0.4 * dt * 4);
+      P[b + 1] = hy + (P[b + 1] - hy) * (1 + exp * 0.3 * dt * 4);
+      P[b + 2] = hz + (P[b + 2] - hz) * (1 + exp * 0.4 * dt * 4);
+    }
+    AG[i] = atrp.age[i] * (1 - exp * 0.35);
+  }
+  atrpGeo.attributes.position.needsUpdate = true; atrpGeo.attributes.aAge.needsUpdate = true;
+  atrpMat.uniforms.uAlpha.value = (0.35 + 0.55 * diss) * a;
+}
+
+/* -------------------- Viaje cósmico (mundo de la guiada) */
+const cosmoGrp = new THREE.Group(); cosmoGrp.visible = false; scene.add(cosmoGrp);
+const COS_STAR = 900, COS_NEB = 36, COS_CITY = 180;
+(function buildCosmo() {
+  const sg = new THREE.BufferGeometry();
+  const P = new Float32Array(COS_STAR * 3), Z = new Float32Array(COS_STAR), S = new Float32Array(COS_STAR), C = new Float32Array(COS_STAR * 3);
+  for (let i = 0; i < COS_STAR; i++) {
+    const d = new THREE.Vector3(randn(), randn(), randn()).normalize();
+    const r = 8 + rnd() * 60;
+    P[i * 3] = d.x * r; P[i * 3 + 1] = d.y * r; P[i * 3 + 2] = d.z * r - 20;
+    Z[i] = 0.04 + Math.pow(rnd(), 3) * 0.1; S[i] = rnd();
+    const br = 0.45 + rnd() * 0.55, tk = rnd();
+    const col = tk < 0.55 ? [0.75, 0.85, 1] : tk < 0.8 ? [1, 1, 1] : [1, 0.88, 0.75];
+    C[i * 3] = col[0] * br; C[i * 3 + 1] = col[1] * br; C[i * 3 + 2] = col[2] * br;
+  }
+  sg.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  sg.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  sg.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  sg.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
+  sg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+  const sm = new THREE.ShaderMaterial({
+    uniforms: { uH: shared.uH, uAlpha: { value: 0.9 }, uTime: { value: 0 } },
+    vertexShader: `attribute float aSize,aSeed; attribute vec3 aCol; uniform float uH,uAlpha,uTime; varying vec3 vC; varying float vA;
+void main(){ vec3 p=position; p.z += mod(uTime*0.08, 40.0); vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv;
+  float w=max(gl_Position.w,0.1); gl_PointSize=clamp(aSize*projectionMatrix[1][1]*uH*0.5/w,1.4,10.0);
+  vA=uAlpha*0.85; vC=aCol; }`,
+    fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r=length(gl_PointCoord-0.5)*2.0; if(r>1.0)discard; float a=(1.0-r); a*=a; gl_FragColor=vec4(vC*a*vA,1.0); }`,
+    transparent: true, depthTest: false, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+  });
+  const starsC = new THREE.Points(sg, sm); starsC.frustumCulled = false; starsC.renderOrder = -80; cosmoGrp.add(starsC); cosmoGrp.userData.starsMat = sm;
+
+  const ng = new THREE.BufferGeometry();
+  const nP = new Float32Array(COS_NEB * 3), nZ = new Float32Array(COS_NEB), nS = new Float32Array(COS_NEB), nC = new Float32Array(COS_NEB * 3);
+  for (let i = 0; i < COS_NEB; i++) {
+    nP[i * 3] = (rnd() - 0.5) * 30; nP[i * 3 + 1] = (rnd() - 0.5) * 12; nP[i * 3 + 2] = -8 - rnd() * 70;
+    nZ[i] = 2.5 + rnd() * 4; nS[i] = rnd();
+    const tk = rnd(), br = 0.08 + rnd() * 0.1;
+    const col = tk < 0.4 ? [0.4, 0.25, 0.8] : tk < 0.7 ? [0.2, 0.45, 0.8] : [0.7, 0.3, 0.5];
+    nC[i * 3] = col[0] * br; nC[i * 3 + 1] = col[1] * br; nC[i * 3 + 2] = col[2] * br;
+  }
+  ng.setAttribute('position', new THREE.BufferAttribute(nP, 3));
+  ng.setAttribute('aSize', new THREE.BufferAttribute(nZ, 1));
+  ng.setAttribute('aSeed', new THREE.BufferAttribute(nS, 1));
+  ng.setAttribute('aCol', new THREE.BufferAttribute(nC, 3));
+  ng.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+  const nm = new THREE.ShaderMaterial({
+    uniforms: { uH: shared.uH, uAlpha: { value: 0.85 }, uTime: { value: 0 } },
+    vertexShader: `attribute float aSize,aSeed; attribute vec3 aCol; uniform float uH,uAlpha,uTime; varying vec3 vC; varying float vA;
+void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; float w=max(gl_Position.w,0.1);
+  gl_PointSize=clamp(aSize*projectionMatrix[1][1]*uH*0.5/w,18.0,140.0); vA=uAlpha; vC=aCol; }`,
+    fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r=length(gl_PointCoord-0.5)*2.0; if(r>1.0)discard; float a=1.0-r; a=a*a*(3.0-2.0*a); gl_FragColor=vec4(vC*a*vA,1.0); }`,
+    transparent: true, depthTest: false, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+  });
+  const neb = new THREE.Points(ng, nm); neb.frustumCulled = false; neb.renderOrder = -81; cosmoGrp.add(neb); cosmoGrp.userData.nebMat = nm;
+
+  const planetMat = (c1, c2) => new THREE.ShaderMaterial({
+    uniforms: { uA: { value: new THREE.Color(c1) }, uB: { value: new THREE.Color(c2) }, uDiss: { value: 0 }, uAlpha: { value: 1 } },
+    vertexShader: `varying vec3 vN,vP; void main(){ vN=normalize(normalMatrix*normal); vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `precision mediump float; varying vec3 vN,vP; uniform vec3 uA,uB; uniform float uDiss,uAlpha;
+float hash(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
+float vnoise(vec3 p){
+  vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  float n000=hash(i), n100=hash(i+vec3(1.0,0.0,0.0)), n010=hash(i+vec3(0.0,1.0,0.0)), n110=hash(i+vec3(1.0,1.0,0.0));
+  float n001=hash(i+vec3(0.0,0.0,1.0)), n101=hash(i+vec3(1.0,0.0,1.0)), n011=hash(i+vec3(0.0,1.0,1.0)), n111=hash(i+vec3(1.0,1.0,1.0));
+  float x00=mix(n000,n100,f.x), x10=mix(n010,n110,f.x), x01=mix(n001,n101,f.x), x11=mix(n011,n111,f.x);
+  return mix(mix(x00,x10,f.y), mix(x01,x11,f.y), f.z);
+}
+void main(){
+  float n=vnoise(vP*2.4)*0.65 + vnoise(vP*5.2)*0.35;
+  float cut=uDiss*1.15; if(n<cut) discard;
+  float edge=smoothstep(cut,cut+0.14,n);
+  vec3 col=mix(uA,uB,0.5+0.5*vN.y);
+  float lit=pow(max(0.0, dot(normalize(vN), normalize(vec3(0.35,0.5,1.0)))), 1.1);
+  col*=0.55+0.7*lit;
+  if(uDiss>0.01) col=mix(col,vec3(0.85,0.92,1.0)*1.35,1.0-edge);
+  float a=uAlpha*(1.0-smoothstep(0.82,1.0,uDiss));
+  if(a<0.03) discard; gl_FragColor=vec4(col*a,a);
+}`,
+    transparent: true, depthWrite: true, toneMapped: false, side: THREE.DoubleSide,
+  });
+  const p1 = new THREE.Mesh(new THREE.SphereGeometry(2.0, 24, 16), planetMat(0xc47a3a, 0xe8b07a));
+  p1.position.set(0.6, 0.2, -52); cosmoGrp.add(p1); cosmoGrp.userData.planet = p1;
+
+  // agujero negro barato: horizonte + anillo de acrecimiento
+  const bh = new THREE.Group();
+  const hole = new THREE.Mesh(new THREE.SphereGeometry(0.85, 20, 14), new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 2.1, 48), new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0.75, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  ring.rotation.x = Math.PI / 2.3; ring.rotation.z = 0.25;
+  const ring2 = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.7, 32), new THREE.MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.45, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  ring2.rotation.x = Math.PI / 2.3; ring2.rotation.z = 0.25;
+  bh.add(hole, ring, ring2); bh.position.set(2.6, 0.4, -76); cosmoGrp.add(bh); cosmoGrp.userData.bh = bh; cosmoGrp.userData.bhRing = ring;
+
+  const earth = new THREE.Mesh(new THREE.SphereGeometry(6.2, 32, 20), planetMat(0x1c6eaa, 0x2f8a3a));
+  earth.position.set(0, 0, -113); cosmoGrp.add(earth); cosmoGrp.userData.earth = earth;
+  // luces de ciudad
+  const cg = new THREE.BufferGeometry();
+  const cP = new Float32Array(COS_CITY * 3), cZ = new Float32Array(COS_CITY), cC = new Float32Array(COS_CITY * 3), cA = new Float32Array(COS_CITY);
+  for (let i = 0; i < COS_CITY; i++) {
+    const la = (rnd() - 0.5) * Math.PI * 0.85, lo = rnd() * Math.PI * 2, r = 6.24;
+    cP[i * 3] = Math.cos(la) * Math.cos(lo) * r; cP[i * 3 + 1] = Math.sin(la) * r; cP[i * 3 + 2] = Math.cos(la) * Math.sin(lo) * r;
+    cZ[i] = 0.03 + rnd() * 0.04; cA[i] = 0; cC[i * 3] = 1; cC[i * 3 + 1] = 0.9; cC[i * 3 + 2] = 0.55;
+  }
+  cg.setAttribute('position', new THREE.BufferAttribute(cP, 3));
+  cg.setAttribute('aSize', new THREE.BufferAttribute(cZ, 1));
+  cg.setAttribute('aCol', new THREE.BufferAttribute(cC, 3));
+  cg.setAttribute('aAge', new THREE.BufferAttribute(cA, 1));
+  const cMat = new THREE.ShaderMaterial({
+    uniforms: { uH: shared.uH, uAlpha: { value: 0.9 } },
+    vertexShader: `attribute float aSize,aAge; attribute vec3 aCol; uniform float uH,uAlpha; varying vec3 vC; varying float vA;
+void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; float w=max(gl_Position.w,0.1);
+  gl_PointSize=clamp(aSize*projectionMatrix[1][1]*uH*0.5/w,1.4,14.0); vA=uAlpha*(1.0-aAge); vC=aCol; }`,
+    fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r=length(gl_PointCoord-0.5)*2.0; if(r>1.0)discard; gl_FragColor=vec4(vC*(1.0-r)*(1.0-r)*vA,1.0); }`,
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const cities = new THREE.Points(cg, cMat); cities.frustumCulled = false; earth.add(cities); cosmoGrp.userData.cities = cities; cosmoGrp.userData.citiesGeo = cg;
+
+  // figuras-partícula en la Tierra (pocas, baratas)
+  const FIG = 16;
+  const fg = new THREE.BufferGeometry();
+  const fP = new Float32Array(FIG * 3), fZ = new Float32Array(FIG), fC = new Float32Array(FIG * 3), fA = new Float32Array(FIG);
+  for (let i = 0; i < FIG; i++) {
+    const la = (rnd() - 0.3) * 0.8, lo = rnd() * 6.28, r = 6.28;
+    fP[i * 3] = Math.cos(la) * Math.cos(lo) * r; fP[i * 3 + 1] = Math.sin(la) * r; fP[i * 3 + 2] = Math.cos(la) * Math.sin(lo) * r;
+    fZ[i] = 0.07; fA[i] = 0; fC[i * 3] = 1; fC[i * 3 + 1] = 0.95; fC[i * 3 + 2] = 0.85;
+  }
+  fg.setAttribute('position', new THREE.BufferAttribute(fP, 3));
+  fg.setAttribute('aSize', new THREE.BufferAttribute(fZ, 1));
+  fg.setAttribute('aCol', new THREE.BufferAttribute(fC, 3));
+  fg.setAttribute('aAge', new THREE.BufferAttribute(fA, 1));
+  const figs = new THREE.Points(fg, cMat); figs.frustumCulled = false; earth.add(figs); cosmoGrp.userData.figs = figs;
+})();
+
+const COS_PN = 400;
+const cospGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(COS_PN * 3), AG = new Float32Array(COS_PN), Z = new Float32Array(COS_PN), C = new Float32Array(COS_PN * 3);
+  for (let i = 0; i < COS_PN; i++) { AG[i] = 1; Z[i] = 0.05; C[i * 3] = 0.9; C[i * 3 + 1] = 0.95; C[i * 3 + 2] = 1; }
+  cospGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  cospGeo.setAttribute('aAge', new THREE.BufferAttribute(AG, 1));
+  cospGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  cospGeo.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
+  cospGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const cospMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uAlpha: { value: 0.7 } },
+  vertexShader: `attribute float aSize,aAge; attribute vec3 aCol; uniform float uH,uAlpha; varying vec3 vC; varying float vA;
+void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; float w=max(gl_Position.w,0.1);
+  gl_PointSize=clamp(aSize*projectionMatrix[1][1]*uH*0.5/w,1.4,18.0); vA=uAlpha*(1.0-aAge); vC=aCol; }`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r=length(gl_PointCoord-0.5)*2.0; if(r>1.0)discard; float a=1.0-r; a*=a; gl_FragColor=vec4(vC*a*vA,1.0); }`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const cospPts = new THREE.Points(cospGeo, cospMat);
+cospPts.frustumCulled = false; cospPts.renderOrder = 2; cospPts.visible = false; scene.add(cospPts);
+const cosp = { age: new Float32Array(COS_PN), vel: new Float32Array(COS_PN * 3), next: 0, acc: 0 };
+for (let i = 0; i < COS_PN; i++) cosp.age[i] = 1;
+function emitCosp(x, y, z) {
+  const i = cosp.next; cosp.next = (cosp.next + 1) % COS_PN;
+  const P = cospGeo.attributes.position.array;
+  P[i * 3] = x + (rnd() - 0.5) * 0.3; P[i * 3 + 1] = y + (rnd() - 0.5) * 0.3; P[i * 3 + 2] = z + (rnd() - 0.5) * 0.3;
+  cosp.vel[i * 3] = (rnd() - 0.5) * 0.12; cosp.vel[i * 3 + 1] = (rnd() - 0.5) * 0.1; cosp.vel[i * 3 + 2] = (rnd() - 0.5) * 0.12;
+  cosp.age[i] = 0; cospGeo.attributes.aAge.array[i] = 0;
+}
+
+function updateCosmo(dt, time) {
+  const want = (gOn && prefs.guia === 'cosmico' && gw > 0.05) ? 1 : 0;
+  if (cosmoGrp.userData.vis == null) cosmoGrp.userData.vis = 0;
+  cosmoGrp.userData.vis += (want - cosmoGrp.userData.vis) * (1 - Math.exp(-dt / 0.8));
+  const vis = cosmoGrp.userData.vis > 0.01;
+  cosmoGrp.visible = cospPts.visible = vis;
+  if (!vis) return;
+  const t = guided.state === 'idle' ? 0 : guided.t;
+  // avance suave (el mundo se acerca; la cámara no se mueve)
+  const tFly = Math.max(0, t - 72);
+  const v = 0.20; // m/s, constante y baja
+  const z = tFly * v;
+  cosmoGrp.position.set(head.x, head.y - 0.2, head.z + z);
+  const U = cosmoGrp.userData;
+  if (U.starsMat) U.starsMat.uniforms.uTime.value = time;
+  if (U.nebMat) U.nebMat.uniforms.uTime.value = time;
+  if (U.bhRing) U.bhRing.rotation.z = time * 0.08;
+  if (U.bh) U.bh.children[2].rotation.z = time * 0.11;
+  // disolución del primer planeta y de la Tierra según el reloj
+  const pDiss = clamp((t - 299) / 50, 0, 1);
+  const eDiss = clamp((t - 637) / 55, 0, 1);
+  if (U.planet && U.planet.material.uniforms) { U.planet.material.uniforms.uDiss.value = pDiss; U.planet.material.uniforms.uAlpha.value = cosmoGrp.userData.vis; }
+  if (U.earth && U.earth.material.uniforms) { U.earth.material.uniforms.uDiss.value = eDiss; U.earth.material.uniforms.uAlpha.value = cosmoGrp.userData.vis; }
+  if (U.cities && U.citiesGeo) {
+    const A = U.citiesGeo.attributes.aAge.array;
+    for (let i = 0; i < A.length; i++) A[i] = eDiss;
+    U.citiesGeo.attributes.aAge.needsUpdate = true;
+  }
+  // emitir partículas en las disoluciones
+  const rate = (pDiss > 0 && pDiss < 1 ? 18 : 0) + (eDiss > 0 && eDiss < 1 ? 28 : 0) + (t > 734 && t < 900 ? 10 : 0);
+  cosp.acc += rate * dt * cosmoGrp.userData.vis;
+  const nEm = Math.min(10, Math.floor(cosp.acc)); cosp.acc -= nEm;
+  for (let k = 0; k < nEm; k++) {
+    if (eDiss > 0 && eDiss < 1 && U.earth) {
+      const q = U.earth.getWorldPosition(new THREE.Vector3());
+      emitCosp(q.x + (rnd() - 0.5) * 2, q.y + (rnd() - 0.5) * 2, q.z + (rnd() - 0.5) * 2);
+    } else if (pDiss > 0 && pDiss < 1 && U.planet) {
+      const q = U.planet.getWorldPosition(new THREE.Vector3());
+      emitCosp(q.x + (rnd() - 0.5) * 1.4, q.y + (rnd() - 0.5) * 1.4, q.z + (rnd() - 0.5) * 1.4);
+    } else emitCosp(head.x + (rnd() - 0.5) * 4, head.y + (rnd() - 0.5) * 3, head.z + (rnd() - 0.5) * 4);
+  }
+  const P = cospGeo.attributes.position.array, AG = cospGeo.attributes.aAge.array;
+  const widen = clamp((t - 815) / 40, 0, 1);
+  for (let i = 0; i < COS_PN; i++) {
+    if (cosp.age[i] >= 1) { AG[i] = 1; continue; }
+    cosp.age[i] += dt / 3.0;
+    if (cosp.age[i] >= 1) { AG[i] = 1; continue; }
+    const b = i * 3;
+    P[b] += cosp.vel[b] * dt; P[b + 1] += cosp.vel[b + 1] * dt; P[b + 2] += cosp.vel[b + 2] * dt;
+    if (widen > 0) {
+      P[b] = head.x + (P[b] - head.x) * (1 + widen * dt * 1.2);
+      P[b + 1] = head.y + (P[b + 1] - head.y) * (1 + widen * dt * 1.0);
+      P[b + 2] = head.z + (P[b + 2] - head.z) * (1 + widen * dt * 1.2);
+    }
+    AG[i] = cosp.age[i];
+  }
+  cospGeo.attributes.position.needsUpdate = true; cospGeo.attributes.aAge.needsUpdate = true;
+  cospMat.uniforms.uAlpha.value = 0.7 * cosmoGrp.userData.vis;
+}
+
+
 function simulate(sec) { const t0 = clock.elapsedTime; for (let i = 0; i < sec * 60; i++) update(1 / 60, t0 + i / 60); }
 
 function update(dt, time) {
@@ -1085,9 +2129,26 @@ function update(dt, time) {
   sky.position.copy(head); skyMat.uniforms.uT.value = time;
   stars.visible = env.star > 0.01; starMat.uniforms.uAlpha.value = env.star * 1.0; starMat.uniforms.uTime.value = time;
   stars.rotation.y = time * 0.0025;
-  bodyMat.uniforms.uAlpha.value = bodyMatM.uniforms.uAlpha.value = 0.09 * cur.alpha * br * (1 - 0.7 * ex) * pf * gPw;
+  const expOn = env.expand > 0.01;
+  expStars.visible = expNeb.visible = expOn;
+  if (expOn) {
+    expStars.position.copy(head); expNeb.position.copy(head);
+    expMat.uniforms.uTime.value = time; nebMat.uniforms.uTime.value = time;
+    expMat.uniforms.uAlpha.value = env.expand * 0.95;
+    nebMat.uniforms.uAlpha.value = env.expand * 0.85;
+  }
+  if (typeof updateFrases === 'function') updateFrases(dt, time);
+  if (typeof updateAbierto === 'function') updateAbierto(dt, time);
+  if (typeof updateManosDeshacen === 'function') updateManosDeshacen(dt);
+  if (typeof updateAtravesar === 'function') updateAtravesar(dt, time);
+  if (typeof updateCosmo === 'function') updateCosmo(dt, time);
+  const atA2 = (typeof atr !== 'undefined' && prefs.scene === 'atravesar') ? atr.body : 1;
+  bodyMat.uniforms.uAlpha.value = bodyMatM.uniforms.uAlpha.value = 0.09 * cur.alpha * br * (1 - 0.7 * ex) * pf * gPw * atA2;
   bodyPts.visible = bodyPtsM.visible = handPtsM.visible = corePtsM.visible = gPw > 0.01;
-  { const hA = 0.38 * cur.alpha * br * (1 - 0.3 * ex) * pf; handMat.uniforms.uAlpha.value = hA * gHm; handMatM.uniforms.uAlpha.value = hA * gPw; }
+  { const mdA = (typeof md !== 'undefined') ? (1 - md.w + md.w * md.solid) : 1;
+    const atA = (typeof atr !== 'undefined' && prefs.scene === 'atravesar') ? atr.body : 1;
+    const hA = 0.38 * cur.alpha * br * (1 - 0.3 * ex) * pf;
+    handMat.uniforms.uAlpha.value = hA * gHm * mdA * atA; handMatM.uniforms.uAlpha.value = hA * gPw * mdA * atA; }
   dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf * gDm;
   updateTorso(ex, pf, br);
   corePf = pf;
@@ -1323,7 +2384,21 @@ window.addEventListener('keydown', unlockAudio, { capture: true });
 
 /* ------------------------------------------------- elecciones (menú VR y 2D) */
 function chooseMode(mode) { ui.applyMode(String(mode)); }
-function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseFrases(on) { prefs.frasesOn = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseManos(on) { prefs.manosDeshacer = !!on; if (on && typeof md !== 'undefined') md.t = 0; savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseGuia(id) {
+  if (id !== 'sanacion' && id !== 'reloj' && id !== 'cosmico') return;
+  const was = prefs.guia;
+  prefs.guia = id;
+  if (was !== id) {
+    guided.pauseIfRunning();
+    loadGuion(id === 'cosmico' ? GUION_COSICO : id === 'reloj' ? GUION_RELOJ : GUION_SANACION);
+    try { guiaAud.pause(); guiaAud.removeAttribute('src'); } catch (e) {}
+  }
+  savePrefs(); ui.sync(); vrMenu.dirty();
+}
+function chooseAtravesarVar(v) { if (v !== 'plaza' && v !== 'naturaleza') return; prefs.atravesarVar = v; if (prefs.scene !== 'atravesar') chooseScene('atravesar'); else { if (typeof atr !== 'undefined' && atr.reset) atr.reset(); savePrefs(); ui.sync(); vrMenu.dirty(); } }
 function chooseColor(id) { if (!COLOR_IDS.includes(id)) return; prefs.color = id; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseMeditation(id) {
   if (id !== 'personalizada' && id !== 'guiada') return;
@@ -1374,7 +2449,7 @@ const vrMenu = (() => {
     tg.fillStyle = 'rgba(0,0,0,0.35)'; tg.fillText(l, 129, 34); tg.fillStyle = 'rgba(255,255,255,0.92)'; tg.fillText(l, 128, 32);
     ttex.needsUpdate = true;
   }
-  let open = false, tab = gOn ? 'guia' : 'espacio', btns = [], need = true, fade = 0, idle = 0, wasP = false, t0 = 0, orbA = 0, orbHot = 0;
+  let open = false, tab = gOn ? 'guia' : 'espacio', btns = [], need = true, fade = 0, idle = 0, wasP = false, t0 = 0, orbA = 0, orbHot = 0, palmOn = false;
   let hover = [-1, -1], prevHover = '';
   const pokeZ = [1, 1], pokeDwell = [0, 0], prevBtn = {};
   const orbPos = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _h = new THREE.Vector3(), _l = new THREE.Vector3();
@@ -1404,6 +2479,27 @@ const vrMenu = (() => {
     if (kind === 'negro') { g.fillStyle = '#000'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     else if (kind === 'universo') { g.fillStyle = '#050818'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); g.fillStyle = '#fff';
       for (const [a, b, z] of [[-12, -8, 2.2], [8, -14, 1.6], [14, 6, 2], [-6, 10, 1.5], [0, 0, 1.2], [-16, 4, 1.2]]) { g.beginPath(); g.arc(cx + a, cy + b, z, 0, 7); g.fill(); } }
+    else if (kind === 'expansion') {
+      g.fillStyle = '#05061a'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      g.fillStyle = 'rgba(160,140,220,0.35)'; g.beginPath(); g.arc(cx, cy, 9, 0, 7); g.fill();
+      g.fillStyle = '#e8eeff';
+      for (const [a, b, z] of [[-6, -5, 1.3], [7, -8, 1.1], [11, 3, 1.4], [-10, 8, 1.15], [0, 12, 1.0], [14, -4, 0.9], [-14, -2, 1.0], [4, 6, 1.2]]) {
+        g.beginPath(); g.arc(cx + a, cy + b, z, 0, 7); g.fill();
+      }
+    }
+    else if (kind === 'abierto') {
+      const gr = g.createLinearGradient(cx - r, cy + r, cx + r, cy - r); gr.addColorStop(0, '#1a241c'); gr.addColorStop(1, '#6d7c82');
+      g.fillStyle = gr; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      g.fillStyle = '#0e1a12';
+      g.beginPath(); g.moveTo(cx - 14, cy + 10); g.lineTo(cx - 8, cy - 8); g.lineTo(cx - 2, cy + 10); g.fill();
+      g.beginPath(); g.moveTo(cx + 2, cy + 12); g.lineTo(cx + 9, cy - 6); g.lineTo(cx + 15, cy + 12); g.fill();
+    }
+    else if (kind === 'atravesar') {
+      const gr = g.createLinearGradient(cx - r, cy + r, cx + r, cy - r); gr.addColorStop(0, '#2a2030'); gr.addColorStop(1, '#9bb6ff');
+      g.fillStyle = gr; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      g.fillStyle = 'rgba(255,255,255,0.7)';
+      for (const [a, b, z] of [[-8, 4, 2], [0, -2, 2.4], [8, 6, 1.8]]) { g.beginPath(); g.arc(cx + a, cy + b, z, 0, 7); g.fill(); }
+    }
     else if (kind === 'blanco') { g.fillStyle = '#fff'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     else { const gr = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r); gr.addColorStop(0, '#2a62d9'); gr.addColorStop(1, '#8a4ae0'); g.fillStyle = gr; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     g.restore(); g.lineWidth = 2; g.strokeStyle = 'rgba(200,215,255,0.5)'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
@@ -1439,26 +2535,44 @@ const vrMenu = (() => {
     }
     if (tab === 'guia') {
       const st = guided.state;
+      button(36, 196, 372, 58, 'Espacio de sanación · voz', { sel: prefs.guia === 'sanacion', small: true, fs: 18, act: () => chooseGuia('sanacion') });
+      button(416, 196, 368, 58, 'Viaje cósmico · voz', { sel: prefs.guia === 'cosmico', small: true, fs: 18, act: () => chooseGuia('cosmico') });
+      button(36, 260, 748, 48, 'Versión anterior · tu audio', { sel: prefs.guia === 'reloj', small: true, fs: 18, act: () => chooseGuia('reloj') });
       if (st === 'idle') {
-        button(36, 204, 748, 230, 'Empieza', { fs: 72, act: () => { guided.start(); close(); } });
-        text('Púlsalo a la vez que empiezas tu audio.', W / 2, 474, '500 24px system-ui, sans-serif', 'rgba(210,222,255,0.7)', 'center');
-        text('Los efectos siguen el reloj, no el sonido. Luego podrás ajustar ±5 s.', W / 2, 510, '500 20px system-ui, sans-serif', 'rgba(210,222,255,0.5)', 'center');
+        button(36, 328, 748, 150, 'Empieza', { fs: 64, act: () => { guided.start(); close(); } });
+        const hint = prefs.guia === 'reloj'
+          ? 'Púlsalo a la vez que empiezas tu audio. Los efectos siguen el reloj.'
+          : 'Suena la guía (voz original). Puedes ajustar luego ±5 s.';
+        text(hint, W / 2, 512, '500 20px system-ui, sans-serif', 'rgba(210,222,255,0.6)', 'center');
       } else {
-        text(mmss(guided.t), W / 2, 252, '700 92px system-ui, sans-serif', st === 'run' ? '#ffffff' : 'rgba(255,255,255,0.65)', 'center');
-        text('de ' + mmss(GD) + (st === 'pause' ? '  ·  en pausa' : st === 'end' ? '  ·  terminado' : '') + '  ·  ' + phaseLabel(guided.t), W / 2, 322, '500 24px system-ui, sans-serif', 'rgba(210,222,255,0.7)', 'center');
-        rr(36, 350, 748, 10, 5); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
-        rr(36, 350, Math.max(10, 748 * guided.t / GD), 10, 5); g.fillStyle = 'rgba(190,215,255,0.85)'; g.fill();
-        button(36, 380, 190, 84, '−5 s', { act: () => guided.nudge(-5) });
-        button(238, 380, 344, 84, st === 'run' ? 'Pausa' : st === 'end' ? 'Otra vez' : 'Seguir', { sel: st === 'run', act: () => guided.toggle() });
-        button(594, 380, 190, 84, '+5 s', { act: () => guided.nudge(5) });
-        button(36, 482, 748, 70, 'Reiniciar desde 0:00', { small: true, act: () => guided.restart() });
+        text(mmss(guided.t), W / 2, 348, '700 72px system-ui, sans-serif', st === 'run' ? '#ffffff' : 'rgba(255,255,255,0.65)', 'center');
+        text('de ' + mmss(GD) + (st === 'pause' ? '  ·  en pausa' : st === 'end' ? '  ·  terminado' : '') + '  ·  ' + phaseLabel(guided.t), W / 2, 400, '500 20px system-ui, sans-serif', 'rgba(210,222,255,0.7)', 'center');
+        rr(36, 414, 748, 8, 4); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
+        rr(36, 414, Math.max(10, 748 * guided.t / GD), 8, 4); g.fillStyle = 'rgba(190,215,255,0.85)'; g.fill();
+        button(36, 432, 180, 64, '−5 s', { act: () => guided.nudge(-5) });
+        button(224, 432, 372, 64, st === 'run' ? 'Pausa' : st === 'end' ? 'Otra vez' : 'Seguir', { sel: st === 'run', act: () => guided.toggle() });
+        button(604, 432, 180, 64, '+5 s', { act: () => guided.nudge(5) });
+        button(36, 504, 748, 52, 'Reiniciar desde 0:00', { small: true, act: () => guided.restart() });
       }
     } else if (tab === 'espacio') {
-      SCENES.forEach((id, k) => {
-        const x = 36 + (k % 2) * 396, y = 204 + Math.floor(k / 2) * 126;
-        button(x, y, 376, 108, SCENE_NAMES[id], { sel: prefs.scene === id, icon: id, act: () => chooseScene(id) });
+      const six = ['negro', 'universo', 'blanco', 'tonos', 'expansion', 'abierto'];
+      six.forEach((id, k) => {
+        const x = 36 + (k % 3) * 256, y = 186 + Math.floor(k / 3) * 62;
+        button(x, y, 248, 56, SCENE_NAMES[id], { sel: prefs.scene === id, small: true, fs: 16, icon: id, act: () => chooseScene(id) });
       });
-      text('Elige un espacio: se queda fijo hasta que lo cambies.', W / 2, 500, '500 21px system-ui, sans-serif', 'rgba(210,222,255,0.55)', 'center');
+      button(36, 314, 748, 56, 'Atravesar y ser el lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 20, icon: 'atravesar', act: () => chooseScene('atravesar') });
+      let yb = 378;
+      if (prefs.scene === 'atravesar') {
+        button(36, 378, 376, 50, 'Plaza', { sel: prefs.atravesarVar === 'plaza', small: true, act: () => chooseAtravesarVar('plaza') });
+        button(416, 378, 368, 50, 'Naturaleza', { sel: prefs.atravesarVar === 'naturaleza', small: true, act: () => chooseAtravesarVar('naturaleza') });
+        yb = 436;
+      }
+      text('FRASES DE LUZ', 38, yb, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
+      button(36, yb + 8, 376, 46, 'Encendidas', { sel: prefs.frasesOn, small: true, act: () => chooseFrases(true) });
+      button(416, yb + 8, 368, 46, 'Apagadas', { sel: !prefs.frasesOn, small: true, act: () => chooseFrases(false) });
+      text('MANOS QUE SE DESHACEN', 38, yb + 64, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
+      button(36, yb + 72, 376, 46, 'Encendidas', { sel: prefs.manosDeshacer, small: true, act: () => chooseManos(true) });
+      button(416, yb + 72, 368, 46, 'Apagadas', { sel: !prefs.manosDeshacer, small: true, act: () => chooseManos(false) });
     } else {
       text('ESTILO DE ENERGÍA', 38, 210, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       STATES.forEach((st, k) => {
@@ -1525,9 +2639,9 @@ const vrMenu = (() => {
         }
       }
     }
-    if (orb.visible && orbA > 0.15) {
+    if (orb.visible && orbA > 0.06) {
       _h.copy(orbPos).sub(_o); const t = _h.dot(_d);
-      if (t > 0.05 && _h.addScaledVector(_d, -t).length() < 0.075) { hit.k = 'orb'; return hit; }
+      if (t > 0.05 && _h.addScaledVector(_d, -t).length() < 0.055) { hit.k = 'orb'; return hit; }
     }
     return null;
   }
@@ -1574,9 +2688,9 @@ const vrMenu = (() => {
             pokeZ[i] = lp.z;
           } else pokeZ[i] = 1;
         }
-        if (orb.visible && orbA > 0.15) {
+        if (orb.visible && orbA > 0.06) {
           const dd = tip.distanceTo(orbPos);
-          if (dd < 0.055) { orbTouched = true; if (pokeDwell[i] >= 0) { pokeDwell[i] += dt; if (pokeDwell[i] > 0.35) { toggle(); pokeDwell[i] = -1; } } }
+          if (dd < 0.045) { orbTouched = true; if (pokeDwell[i] >= 0) { pokeDwell[i] += dt; if (pokeDwell[i] > 0.35) { toggle(); pokeDwell[i] = -1; } } }
           else if (dd > 0.12) pokeDwell[i] = 0;
         }
       }
@@ -1599,14 +2713,62 @@ const vrMenu = (() => {
     if (open && gOn && (guided.rev !== lastRev || Math.floor(guided.t) !== lastSec)) { lastRev = guided.rev; lastSec = Math.floor(guided.t); need = true; }
     if (open && need) draw();
     panel.material.opacity = fade; panel.visible = fade > 0.01;
-    // orbe: visible al mirar hacia abajo, y unos segundos al entrar en VR
-    const look = clamp((-fy - 0.28) / 0.25, 0, 1);
-    const intro = clamp((22 - (time - t0)) / 4, 0, 1) * (0.55 + 0.25 * Math.sin(time * 2.2));
-    let ta = Math.max(look * 0.85, intro); if (open) ta *= 0.25; if (orbTouched) ta = 1;
-    orbA += (ta - orbA) * Math.min(1, dt * 6);
+    // orbe: casi imperceptible y solo cuando la palma (o el dorso del mando) mira a la cara
+    {
+      const _pn = orb.userData._pn || (orb.userData._pn = new THREE.Vector3());
+      const _pa = orb.userData._pa || (orb.userData._pa = new THREE.Vector3());
+      const _pb = orb.userData._pb || (orb.userData._pb = new THREE.Vector3());
+      const _pc = orb.userData._pc || (orb.userData._pc = new THREE.Vector3());
+      let best = -1, sawHand = false, sawCtrl = false;
+      try {
+        const sess = renderer.xr.getSession && renderer.xr.getSession();
+        const sources = sess ? [...sess.inputSources] : [];
+        for (let i = 0; i < 2; i++) {
+          const hd = renderer.xr.getHand(i);
+          const wr = hd && hd.joints && hd.joints['wrist'];
+          const ix = hd && hd.joints && hd.joints['index-finger-metacarpal'];
+          const px = hd && hd.joints && hd.joints['pinky-finger-metacarpal'];
+          if (wr && ix && px && wr.visible && ix.visible && px.visible && wr.position.lengthSq() > 1e-6) {
+            sawHand = true;
+            _pa.copy(ix.position).sub(wr.position);
+            _pb.copy(px.position).sub(wr.position);
+            _pn.crossVectors(_pa, _pb).normalize();
+            let handed = 'right';
+            const src = sources.find((x) => x.hand && x.handedness && (x.handedness === 'left' || x.handedness === 'right') && hd === renderer.xr.getHand(i)) || sources[i];
+            if (src && src.handedness) handed = src.handedness;
+            else if (i === 0 && sources[0] && sources[0].handedness) handed = sources[0].handedness;
+            if (handed === 'left') _pn.negate();
+            _pc.copy(head).sub(wr.position).normalize();
+            best = Math.max(best, _pn.dot(_pc));
+          }
+        }
+        if (!sawHand) {
+          for (let i = 0; i < 2; i++) {
+            const grip = renderer.xr.getControllerGrip(i);
+            const ctrl = renderer.xr.getController(i);
+            const obj = (grip && grip.position && grip.position.lengthSq() > 1e-6) ? grip : ctrl;
+            if (!obj || !obj.visible) continue;
+            sawCtrl = true;
+            _pn.set(0, -1, 0).applyQuaternion(obj.quaternion).normalize();
+            _pc.copy(head).sub(obj.position).normalize();
+            best = Math.max(best, _pn.dot(_pc));
+          }
+        }
+      } catch (err) {}
+      const enter = 0.78, leave = 0.62;
+      if (!sawHand && !sawCtrl) palmOn = true; // reserva: sin manos ni mandos (p. ej. previa 2D) no te quedas sin menú
+      else if (palmOn) palmOn = best >= leave;
+      else palmOn = best >= enter;
+    }
+    let ta = palmOn ? 0.22 : 0; // muy tenue
+    if (orbTouched && palmOn) ta = 0.45;
+    if (open && palmOn) ta = 0.16;
+    const fadeK = 1 - Math.exp(-dt / 0.4); // fundido corto
+    orbA += (ta - orbA) * fadeK;
+    const orbReady = palmOn && orbA > 0.05;
     orb.visible = orbA > 0.02; orb.material.opacity = orbA;
-    orb.material.color.copy(cur.c2).lerp(WHITE, 0.45);
-    orb.scale.setScalar(0.10 * (1 + 0.1 * Math.sin(time * 2.0)) * (orbTouched ? 1.25 : 1));
+    orb.material.color.setRGB(0.55, 0.62, 0.75);
+    orb.scale.setScalar(0.055 * (1 + 0.06 * Math.sin(time * 1.4)) * (orbTouched ? 1.2 : 1));
     const showT = gOn && guided.state !== 'idle' && orb.visible;
     tspr.visible = showT;
     if (showT) { drawTime(); tspr.position.set(orbPos.x, orbPos.y - 0.085, orbPos.z); tspr.material.opacity = Math.min(1, orbA * 1.1); }
@@ -1636,7 +2798,7 @@ const ui = (() => {
     document.getElementById('v-volumen').textContent = prefs.volume.toFixed(2).replace('.', ',');
   }
   const $ = (id) => document.getElementById(id);
-  function showEl(id, on) { const e = $(id); if (e) e.style.display = on ? '' : 'none'; }
+  function showEl(id, on) { const e = $(id); if (e) { e.hidden = !on; e.style.display = on ? '' : 'none'; } }
   function sync() {
     setPressed($('opt-med'), 'data-med', gOn ? 'guiada' : 'personalizada');
     showEl('sec-pers', !gOn); showEl('sec-pers2', !gOn); showEl('sec-snd', !gOn);
@@ -1644,6 +2806,17 @@ const ui = (() => {
     guideBar();
     setPressed(document.getElementById('opt-mode'), 'data-mode', String(prefs.mode));
     setPressed(document.getElementById('opt-scene'), 'data-scene', prefs.scene);
+    setPressed(document.getElementById('opt-frases'), 'data-frases', prefs.frasesOn ? 'on' : 'off');
+    setPressed($('opt-manos'), 'data-manos', prefs.manosDeshacer ? 'on' : 'off');
+    setPressed($('opt-guia'), 'data-guia', prefs.guia);
+    setPressed($('opt-lugar'), 'data-lugar', prefs.atravesarVar);
+    showEl('sec-guia', gOn);
+    showEl('sec-atrav', prefs.scene === 'atravesar');
+    showEl('sec-abierto', prefs.scene === 'abierto');
+    const va = $('v-abierto'); if (va) va.textContent = String(prefs.abiertoMin).replace('.', ',') + ' min';
+    const pa = $('p-abierto'); if (pa && pa !== document.activeElement) pa.value = prefs.abiertoMin;
+    const ta = $('p-frases');
+    if (ta && ta !== document.activeElement && ta.value !== prefs.frasesTexto) ta.value = prefs.frasesTexto;
     setPressed(document.getElementById('opt-color'), 'data-color', prefs.color);
     setPressed(document.getElementById('opt-trunk'), 'data-trunk', prefs.trunk ? 'on' : 'off');
     setPressed(document.getElementById('opt-speed'), 'data-speed', prefs.speed);
@@ -1701,6 +2874,29 @@ const ui = (() => {
   document.getElementById('opt-scene').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-scene]'); if (b) chooseScene(b.getAttribute('data-scene'));
   });
+  document.getElementById('opt-frases').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-frases]'); if (b) chooseFrases(b.getAttribute('data-frases') === 'on');
+  });
+  const om = $('opt-manos'); if (om) om.addEventListener('click', (e) => { const b = e.target.closest('button[data-manos]'); if (b) chooseManos(b.getAttribute('data-manos') === 'on'); });
+  const og = $('opt-guia'); if (og) og.addEventListener('click', (e) => { const b = e.target.closest('button[data-guia]'); if (b) chooseGuia(b.getAttribute('data-guia')); });
+  const ol = $('opt-lugar'); if (ol) ol.addEventListener('click', (e) => { const b = e.target.closest('button[data-lugar]'); if (b) chooseAtravesarVar(b.getAttribute('data-lugar')); });
+  const pa = $('p-abierto');
+  if (pa) {
+    const go = () => { if (typeof abierto !== 'undefined' && abierto.setMin) abierto.setMin(pa.value); else { prefs.abiertoMin = Math.min(12, Math.max(3, +pa.value || 6.5)); savePrefs(); } const va = $('v-abierto'); if (va) va.textContent = String(prefs.abiertoMin).replace('.', ',') + ' min'; };
+    pa.addEventListener('input', go); pa.addEventListener('change', go);
+    pa.addEventListener('pointerdown', (e) => e.stopPropagation());
+  }
+  {
+    const ta = $('p-frases');
+    if (ta) {
+      ta.value = prefs.frasesTexto;
+      const commit = () => { if (typeof frases !== 'undefined') frases.setText(ta.value); else { prefs.frasesTexto = ta.value; savePrefs(); } };
+      ta.addEventListener('input', commit);
+      ta.addEventListener('change', commit);
+      ta.addEventListener('pointerdown', (e) => e.stopPropagation());
+      ta.addEventListener('keydown', (e) => e.stopPropagation());
+    }
+  }
   document.getElementById('opt-color').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-color]'); if (b) chooseColor(b.getAttribute('data-color'));
   });
@@ -1752,4 +2948,4 @@ checkXR();
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseColor, chooseTrunk, chooseMode, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

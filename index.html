@@ -84,6 +84,16 @@
   #g-info{margin-bottom:8px;opacity:.62}
   #g-time{font:700 22px system-ui,sans-serif;letter-spacing:.06em;margin-right:10px}
   #g-row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+  #frases-hint{margin:6px 0 8px;opacity:.55;font-size:11px;line-height:1.4;letter-spacing:.02em;text-transform:none}
+  #p-frases{
+    display:block;width:100%;min-height:118px;max-height:240px;resize:vertical;box-sizing:border-box;
+    margin:0 0 4px;padding:8px 10px;
+    background:rgba(0,0,0,.4);color:#e8eefc;border:1px solid rgba(180,200,255,.22);border-radius:10px;
+    font:500 12px/1.45 system-ui,-apple-system,sans-serif;letter-spacing:.02em;
+    -webkit-user-select:text;user-select:text;touch-action:auto;
+  }
+  #p-frases:focus{outline:none;border-color:rgba(200,220,255,.55)}
+  #manos-hint,#frases-hint{margin:6px 0 8px;opacity:.55;font-size:11px;line-height:1.4;letter-spacing:.02em;text-transform:none}
 </style>
 </head>
 <body>
@@ -107,6 +117,41 @@
     <button type="button" data-scene="universo">Universo</button>
     <button type="button" data-scene="blanco">Blanco infinito</button>
     <button type="button" data-scene="tonos">Tonos suaves</button>
+    <button type="button" data-scene="expansion">Universo en expansión</button>
+    <button type="button" data-scene="abierto">Disolución en lo abierto</button>
+    <button type="button" data-scene="atravesar">Atravesar y ser el lugar</button>
+  </div>
+  <div id="sec-atrav" hidden>
+    <label>Lugar al que acercarte</label>
+    <div class="opts" id="opt-lugar">
+      <button type="button" data-lugar="plaza" aria-pressed="true">Plaza</button>
+      <button type="button" data-lugar="naturaleza">Naturaleza</button>
+    </div>
+  </div>
+  <div id="sec-abierto" hidden>
+    <label>Duración de la disolución <span class="val" id="v-abierto">6,5 min</span></label>
+    <input id="p-abierto" type="range" min="3" max="12" step="0.5" value="6.5">
+  </div>
+  <label>Frases de luz</label>
+  <div class="opts" id="opt-frases">
+    <button type="button" data-frases="on">Encendidas</button>
+    <button type="button" data-frases="off" aria-pressed="true">Apagadas</button>
+  </div>
+  <p id="frases-hint">Una frase por línea. Se guardan solas y van apareciendo, una a una, en el espacio; cada una se disuelve en luz (~1–2 min) y la lista se repite. Edítalas aquí antes de entrar en VR.</p>
+  <textarea id="p-frases" rows="8" spellcheck="true" autocomplete="off" aria-label="Lista de frases de luz, una por línea"></textarea>
+  <label>Manos que se deshacen</label>
+  <div class="opts" id="opt-manos">
+    <button type="button" data-manos="on">Encendidas</button>
+    <button type="button" data-manos="off" aria-pressed="true">Apagadas</button>
+  </div>
+  <p id="manos-hint">Las manos van perdiendo solidez y sueltan partículas que flotan un instante y luego caen. Independiente de la estela habitual.</p>
+  <div id="sec-guia">
+    <label>Guion de la meditación guiada</label>
+    <div class="opts" id="opt-guia">
+      <button type="button" data-guia="sanacion" aria-pressed="true">Espacio de sanación · con voz</button>
+      <button type="button" data-guia="cosmico">Viaje cósmico · con voz</button>
+      <button type="button" data-guia="reloj">Versión anterior · tu audio</button>
+    </div>
   </div>
   <div id="sec-pers">
   <label>Energía</label>
