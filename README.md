@@ -27,7 +27,7 @@ Nada cambia solo: eliges y se queda fijo (el modo «Automático» de estados sig
 - **Menú en VR**: mira hacia abajo y aparece un orbe discreto abajo a la izquierda (también unos segundos al entrar). Tócalo con el dedo índice unos 0,3 s, apúntalo con el rayo y pellizca/gatillo, o pulsa A/B/X/Y de los mandos. Se abre un panel flotante con pestañas **Espacio** y **Energía**; se maneja con el rayo (pellizco o gatillo) o tocando con el dedo. Se cierra con la ×, volviendo a pulsar A/B/X/Y o solo a los 30 s sin usarlo.
 - **Menú 2D** (escritorio/móvil): icono de arriba a la derecha, mismas secciones.
 - Arriba del menú se elige el tipo: «Meditación personalizada» (todo lo anterior) o «Meditación guiada · Espacio de sanación» (ver abajo).
-- URL de prueba (sí pueden guardarse en preferencias): `?scene=` o `?fondo=` (`negro|universo|blanco|tonos|expansion|abierto|atravesar`), `?lugar=plaza|naturaleza`, `?guia=sanacion|cosmico|reloj`, `?frases=1`, `?manos=1`, `?abierto=6.5` (minutos), `?color=...`, `?trunk=0`, `?med=guiada`.
+- URL de prueba (sí pueden guardarse en preferencias): `?scene=` o `?fondo=` (`negro|universo|blanco|tonos|expansion|abierto|atravesar`), `?lugar=plaza|naturaleza`, `?guia=sanacion|cosmico|reloj`, `?frases=1`, `?manos=1`, `?abierto=6.5` (minutos), `?fondo=orilla` y `?orilla=7` (minutos, 3–15), `?membrana=1`, `?color=...`, `?trunk=0`, `?med=guiada`.
 - Calidad en VR: antialias, foveación 0, escala de framebuffer 1,2.
 
 ## Meditación guiada
@@ -65,3 +65,17 @@ En la pestaña Guía (y en el panel 2D) hay tres guiones:
 ## Orbe del menú en VR
 
 El botón pequeño del menú queda casi invisible y **solo aparece cuando giras las palmas hacia la cara** (detección con las manos; con mandos, el dorso o la parte de abajo hacia la cara). Fundido corto y un poco de histéresis para que no parpadee. Pellizco o gatillo lo abre como antes. Los botones A/B/X/Y siguen abriendo el menú, para no quedarte sin acceso.
+
+## Orilla de partículas
+
+Un mar en calma delante de ti, con una orilla de arena y la espuma que va y viene (el cielo es un crepúsculo suave). A lo largo de unos 7 minutos (ajustable 3–15):
+
+1. la arena y luego el agua se deshacen en partículas de luz (como en el resto de escenas, de sólido a puntos),
+2. el mar sube hasta rodearte y tu cuerpo de luz y tus manos se funden en él (sueltan partículas que se reparten por la superficie),
+3. el mar se extiende hasta el horizonte y más allá: el visor «se retira» despacio (se mueve el mundo, nunca tu cabeza) y ves el planeta entero cubierto de mar, con tus partículas repartidas por todo él, sobre un cielo de estrellas.
+
+Dónde: menú VR → pestaña Espacio → **Orilla de partículas**; en 2D, panel → Espacio (aparece un control de duración). Volver a pulsarlo reinicia el arco. URL: `?fondo=orilla`, `?orilla=7` (minutos; también selecciona el fondo). Cuesta poco: ~3.200 puntos locales + ~9.500 del planeta + un plano, sin texturas. Funciona en personalizada y en guiada; el resto de escenas no cambian.
+
+## La membrana
+
+Una burbuja de luz que nace de la esfera del pecho y te envuelve. Se adelgaza y se vuelve transparente cuando abres las manos (distancia entre manos, o entre mandos si no hay manos) y se cierra más densa al juntarlas. Opción aparte: menú VR → Espacio → «La membrana» (fila de opciones), panel 2D → «La membrana», o `?membrana=1`. Se guarda en las preferencias. Pensada para fondos oscuros (en «Blanco infinito» apenas se ve). En el escritorio las manos son simuladas, así que la burbuja respira sola.

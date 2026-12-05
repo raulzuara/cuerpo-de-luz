@@ -9,13 +9,13 @@ const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'blanco', 'tonos', 'expansion', 'abierto', 'atravesar'];
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar' };
+const SCENES = ['negro', 'universo', 'blanco', 'tonos', 'expansion', 'abierto', 'atravesar', 'orilla'];
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas' };
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
 const COLOR_NAMES = { estilo: 'Del estilo', azul: 'Azul', violeta: 'Violeta', rosa: 'Rosa', dorado: 'Dorado', agua: 'Verde agua', blanco: 'Blanco' };
-const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza' };
+const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza', orillaMin: 7, membrana: false };
 try {
   const raw = JSON.parse(localStorage.getItem(STORE) || 'null');
   if (raw && typeof raw === 'object') { Object.assign(prefs, raw); if (raw.ver !== 2 && prefs.mode === 'auto') prefs.mode = '0'; }  // nada rota solo por defecto
@@ -38,6 +38,12 @@ else if (SCENES.includes(fondo)) prefs.scene = fondo;
 const abiertoParam = parseFloat(params.get('abierto') || params.get('disol') || '');
 if (abiertoParam >= 3 && abiertoParam <= 12) prefs.abiertoMin = abiertoParam;
 prefs.abiertoMin = Math.min(12, Math.max(3, +prefs.abiertoMin || 6.5));
+if (fondo === 'orilla' || fondo === 'mar') prefs.scene = 'orilla';
+const orillaParam = parseFloat(params.get('orilla') || params.get('mar') || '');
+if (orillaParam >= 3 && orillaParam <= 15) { prefs.orillaMin = orillaParam; prefs.scene = 'orilla'; }
+prefs.orillaMin = Math.min(15, Math.max(3, +prefs.orillaMin || 7));
+prefs.membrana = prefs.membrana === true || prefs.membrana === 'on' || prefs.membrana === 1;
+{ const mp = params.get('membrana'); if (mp === '1' || mp === 'on') prefs.membrana = true; if (mp === '0' || mp === 'off') prefs.membrana = false; }
 if (COLOR_IDS.includes(params.get('color'))) prefs.color = params.get('color');
 if (params.get('trunk') === '0') prefs.trunk = false;
 if (params.get('frases') === '0' || params.get('frases') === 'off') prefs.frasesOn = false;
@@ -300,6 +306,8 @@ const env = {
   star: 0, light: 0, dust: 1, expand: 0, abierto: 0,
 };
 const abierto = { p: 0, vis: 0, t: 0, dur: 390, t0: null, reset() {}, seek() {}, setMin() {} };
+const ori = { p: 0, s: 0, vis: 0, t: 0, dur: 420, t0: null, yaw: 0, yawSet: false, body: 1, bodyT: 1, reset() {}, seek() {}, setMin() {} };
+const mem = { w: 0, open: 0.4, op: 1, R: 0.7, force: null };
 const envT = { top: new THREE.Color(), mid: new THREE.Color(), bot: new THREE.Color(), acc: new THREE.Color(), star: 0, light: 0, dust: 1, expand: 0, abierto: 0 };
 function sceneTargets(id, time) {
   const T = envT;
@@ -325,6 +333,14 @@ function sceneTargets(id, time) {
     T.bot.setRGB((nature ? 0.08 : 0.12) * q, (nature ? 0.10 : 0.10) * q, (nature ? 0.06 : 0.12) * q);
     T.acc.setRGB(0.03 * q + 0.01 * p, 0.03 * q + 0.008 * p, 0.04 * q + 0.02 * p);
     T.star = p * p * 0.7; T.light = 0; T.dust = 0.3 * q; T.expand = 0;
+  } else if (id === 'orilla') {
+    const p = ori.p, u = clamp((p - 0.30) / 0.42, 0, 1), q = 1 - u * u * (3 - 2 * u), r = 1 - q;
+    T.top.setRGB(0.045 * q + 0.004 * r, 0.085 * q + 0.006 * r, 0.19 * q + 0.022 * r);
+    T.mid.setRGB(0.20 * q + 0.010 * r, 0.22 * q + 0.010 * r, 0.36 * q + 0.034 * r);
+    T.bot.setRGB(0.36 * q + 0.002 * r, 0.30 * q + 0.002 * r, 0.36 * q + 0.012 * r);
+    T.acc.setRGB(0.03 * q + 0.006 * r, 0.025 * q + 0.003 * r, 0.04 * q + 0.012 * r);
+    const w = clamp((p - 0.35) / 0.55, 0, 1);
+    T.star = w * w * (3 - 2 * w); T.light = 0; T.dust = 0.22 * q; T.expand = 0;
   } else if (id === 'blanco') {
     T.top.setRGB(1, 1, 1); T.mid.setRGB(0.985, 0.988, 1); T.bot.setRGB(0.925, 0.935, 0.965);
     T.star = 0; T.light = 1; T.dust = 0.3;
@@ -638,12 +654,20 @@ function placePreviewCamera() {
   const aspect = Math.max(camera.aspect || 1, 0.28);
   const portrait = aspect < 0.86;
   let az0 = portrait ? 0.62 : 1.12;
-  let halfW = mid * 0.62, halfH = 1.02 + 0.22 * gw;
+  let halfW = mid * 0.62 + (prefs.membrana ? 0.75 * mem.w : 0), halfH = 1.02 + 0.22 * gw + (prefs.membrana ? 0.55 * mem.w : 0);
   const cosm = typeof gOn !== 'undefined' && gOn && prefs.guia === 'cosmico' && gw > 0.15;
   if (cosm) {
     // Vista tipo visor (2D): la cámara queda junto a la cabeza y mira al frente.
     orbit.target.set(0, 1.45, -18);
     camera.position.set(0.15, 1.7, 2.4);
+    camera.lookAt(orbit.target);
+    if (camera.view && camera.view.enabled) camera.clearViewOffset();
+    return;
+  } else if (prefs.scene === 'orilla') {
+    // vista de escritorio: detrás del cuerpo, mirando al mar; al final el planeta de mar
+    const S = ori.s || 0, tw = mt(time);
+    orbit.target.set(Math.sin(tw * 0.05) * 0.4 * (1 - S), 1.2 + (-33.4 - 1.2) * S, -3 + (-55 + 3) * S);
+    camera.position.set(0.9 * (1 - S) + Math.sin(tw * 0.04) * 0.3, 1.9 + 0.6 * S, 2.6 + 0.8 * S);
     camera.lookAt(orbit.target);
     if (camera.view && camera.view.enabled) camera.clearViewOffset();
     return;
@@ -1877,6 +1901,316 @@ function updateAtravesar(dt, time) {
   atrpMat.uniforms.uAlpha.value = (0.35 + 0.55 * diss) * a;
 }
 
+/* ====================================================================
+   Orilla de partículas: una orilla en calma; la arena y el agua se hacen
+   un solo campo de partículas, el cuerpo de luz se funde en el mar y el
+   mar se extiende hasta el horizonte y rodea todo el planeta.
+   Nada mueve el visor: se mueve el mundo, muy despacio.
+   ==================================================================== */
+const ORI_RG = 30, ORI_NL = 3200, ORI_NG = 9500, ORI_NP = 480;
+const _smo = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+const oriLocal = new THREE.Group(); oriLocal.visible = false; scene.add(oriLocal);
+const oriGlobe = new THREE.Group(); oriGlobe.visible = false; scene.add(oriGlobe);
+const oriU = {
+  uTime: { value: 0 }, uProg: { value: 0 }, uAlpha: { value: 0 }, uLocal: { value: 1 },
+  uMerge: { value: 0 }, uWrap: { value: 0 }, uCurve: { value: 0 }, uRmax: { value: 120 }, uRg: { value: ORI_RG },
+  uSpread: { value: -1 }, uFogC: { value: new THREE.Color(0.2, 0.22, 0.36) },
+};
+const ORI_BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor };
+// superficie: arena + agua (se disuelve con ruido, como el resto de escenas)
+const oriPlane = new THREE.Mesh(
+  (() => { const g = new THREE.PlaneGeometry(280, 280, 1, 1); g.rotateX(-Math.PI / 2); return g; })(),
+  new THREE.ShaderMaterial({
+    uniforms: oriU,
+    vertexShader: `varying vec3 vP, vMV; void main(){ vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vMV = mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `precision mediump float;
+varying vec3 vP, vMV; uniform float uProg, uTime, uAlpha, uLocal; uniform vec3 uFogC;
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main(){
+  vec2 q = vP.xz;
+  float shore = -1.9 + 0.32 * sin(q.x * 0.30 + uTime * 0.10) + 0.10 * sin(q.x * 1.1 - uTime * 0.17);
+  float swash = 0.22 * (0.5 + 0.5 * sin(uTime * 0.40 + q.x * 0.15));
+  float d = q.y - (shore + swash);
+  float sea = smoothstep(0.10, -0.10, d);
+  float depth = clamp(-d / 45.0, 0.0, 1.0);
+  vec3 sand = mix(vec3(0.46, 0.40, 0.34), vec3(0.20, 0.19, 0.22), smoothstep(0.9, 0.0, d));
+  vec3 water = mix(vec3(0.14, 0.52, 0.58), vec3(0.04, 0.19, 0.40), smoothstep(0.0, 0.5, depth));
+  water *= 0.88 + 0.16 * sin(q.y * 0.55 - uTime * 0.55 + vn(q * 0.4) * 5.0);
+  water += vec3(0.85, 0.55, 0.50) * exp(-abs(q.x) * 0.09) * smoothstep(-6.0, -55.0, d) * 0.14;
+  float g = vn(q * vec2(2.2, 0.9) + vec2(0.0, uTime * 0.35));
+  float glint = pow(max(g - 0.62, 0.0) * 2.6, 2.0) * exp(-abs(q.x) * 0.05) * smoothstep(-2.0, -25.0, d);
+  water += vec3(0.55, 0.65, 0.8) * glint * 0.8;
+  float foam = smoothstep(0.30, 0.0, abs(d + 0.05)) * (0.55 + 0.45 * vn(q * 3.0 + uTime * 0.5));
+  vec3 col = mix(sand, water, sea) + vec3(0.9, 0.95, 1.0) * foam * 0.55;
+  float vDist = length(vMV);
+  col = mix(col, uFogC, smoothstep(40.0, 170.0, vDist) * 0.75);
+  float off = mix(0.10, 0.22, sea) + clamp(length(q) * 0.0012, 0.0, 0.1);
+  float lt = clamp((uProg - off) / 0.22, 0.0, 1.0);
+  float n = vn(q * 2.3) * 0.55 + vn(q * 7.0) * 0.45;
+  float cut = lt * 1.15;
+  if (n < cut) discard;
+  float edge = smoothstep(cut, cut + 0.07, n);
+  col = mix(col, vec3(0.6, 0.88, 1.0), (1.0 - edge) * 0.65 * step(0.001, lt));
+  float a = uAlpha * uLocal;
+  if (a < 0.02) discard;
+  gl_FragColor = vec4(col * a, a);
+}`,
+    transparent: true, depthWrite: false, depthTest: true, toneMapped: false,
+  }));
+oriPlane.frustumCulled = false; oriPlane.renderOrder = -30; oriLocal.add(oriPlane);
+// campo de partículas local (la superficie hecha luz)
+const oriPtsG = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(ORI_NL * 3), S = new Float32Array(ORI_NL);
+  for (let i = 0; i < ORI_NL; i++) {
+    const u = (i + rnd()) / ORI_NL, r = 0.9 + 118 * Math.pow(u, 1.9), a = rnd() * Math.PI * 2;
+    P[i * 3] = Math.cos(a) * r; P[i * 3 + 1] = 0; P[i * 3 + 2] = Math.sin(a) * r; S[i] = rnd();
+  }
+  oriPtsG.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  oriPtsG.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  oriPtsG.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const oriPts = new THREE.Points(oriPtsG, new THREE.ShaderMaterial({
+  uniforms: { ...oriU, uH: shared.uH },
+  vertexShader: `attribute float aSeed; uniform float uH, uTime, uProg, uMerge, uWrap, uCurve, uLocal, uAlpha, uRmax, uRg; varying vec3 vC; varying float vA;
+void main(){
+  vec3 p = position; float r = length(p.xz);
+  float sea = step(p.z, -1.9);
+  float w = 0.07 * sin(0.5 * p.z + 0.6 * uTime + aSeed) + 0.05 * sin(0.35 * p.x - 0.4 * uTime + 1.3);
+  w *= (0.35 + 0.65 * max(sea, uMerge)) * (1.0 + 0.8 * uMerge);
+  p.y += w;
+  float rc = min(r, uRg * 0.98);
+  p.y -= uCurve * (uRg - sqrt(uRg * uRg - rc * rc));
+  vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+  float off = mix(0.10, 0.22, sea) + r * 0.0015;
+  float vis = smoothstep(0.0, 0.16, uProg - off + aSeed * 0.07);
+  vis *= mix(1.0, uWrap, step(7.0, p.z));
+  float far = 1.0 - smoothstep(0.55, 1.0, r / uRmax);
+  float tw = 0.65 + 0.35 * sin(uTime * (0.8 + aSeed * 1.6) + aSeed * 40.0);
+  vA = uAlpha * vis * far * uLocal * tw;
+  vec3 sandC = vec3(0.85, 0.72, 0.52);
+  vec3 seaC = mix(vec3(0.20, 0.62, 0.78), vec3(0.45, 0.80, 1.0), aSeed);
+  vC = mix(mix(sandC, seaC, max(sea, uMerge)), vec3(0.70, 0.92, 1.0), uProg * 0.5);
+  float sz = (0.06 + aSeed * 0.05) * (1.0 + r * 0.035);
+  gl_PointSize = clamp(sz * projectionMatrix[1][1] * uH * 0.5 / max(gl_Position.w, 0.1), 1.6, 18.0);
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = 1.0 - r; a *= a; gl_FragColor = vec4(vC * a * vA, 1.0); }`,
+  ...ORI_BLEND, depthTest: false,
+}));
+oriPts.frustumCulled = false; oriPts.renderOrder = 1; oriLocal.add(oriPts);
+// el planeta de mar: esfera de puntos con un oclusor invisible y un halo
+const oriGG = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(ORI_NG * 3), S = new Float32Array(ORI_NG), ga = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < ORI_NG; i++) {
+    const y = 1 - 2 * rnd(), rr = Math.sqrt(1 - y * y), th = rnd() * Math.PI * 2;
+    P[i * 3] = Math.cos(th) * rr * ORI_RG; P[i * 3 + 1] = y * ORI_RG; P[i * 3 + 2] = Math.sin(th) * rr * ORI_RG; S[i] = rnd();
+  }
+  oriGG.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  oriGG.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  oriGG.boundingSphere = new THREE.Sphere(new THREE.Vector3(), ORI_RG * 1.2);
+}
+const oriGPts = new THREE.Points(oriGG, new THREE.ShaderMaterial({
+  uniforms: { ...oriU, uH: shared.uH, uAlpha: { value: 0 } },
+  vertexShader: `attribute float aSeed; uniform float uH, uTime, uAlpha, uSpread; varying vec3 vC; varying float vA;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+  vec3 n = normalize(position); float th = acos(clamp(n.y, -1.0, 1.0));
+  float lit = 1.0 - smoothstep(uSpread - 0.6, uSpread, th);
+  float wave = 0.5 + 0.5 * sin(th * 14.0 - uTime * 0.7 + aSeed * 3.0);
+  float tw = 0.6 + 0.4 * sin(uTime * (0.7 + aSeed * 1.5) + aSeed * 50.0);
+  vec3 base = mix(vec3(0.06, 0.28, 0.55), vec3(0.15, 0.50, 0.75), aSeed);
+  vC = mix(base, vec3(0.65, 0.92, 1.0), lit * (0.55 + 0.45 * wave));
+  float dist = length(mv.xyz);
+  vA = uAlpha * (0.40 + 0.60 * lit) * tw * smoothstep(8.0, 26.0, dist);
+  float sz = 0.60 + aSeed * 0.25 + lit * 0.25;
+  gl_PointSize = clamp(sz * projectionMatrix[1][1] * uH * 0.5 / max(gl_Position.w, 0.1), 1.8, 14.0);
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = 1.0 - r; a *= a; gl_FragColor = vec4(vC * a * vA, 1.0); }`,
+  ...ORI_BLEND, depthTest: true,
+}));
+oriGPts.frustumCulled = false; oriGPts.renderOrder = 2; oriGlobe.add(oriGPts);
+const oriOcc = new THREE.Mesh(new THREE.SphereGeometry(ORI_RG * 0.99, 32, 20), new THREE.ShaderMaterial({
+  uniforms: { uOp: { value: 0 } },
+  vertexShader: `varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `precision mediump float; varying vec3 vN; uniform float uOp;
+void main(){ float d = max(dot(normalize(vN), normalize(vec3(-0.45, 0.55, 0.7))), 0.0);
+  vec3 c = vec3(0.010, 0.035, 0.09) * (0.5 + 1.2 * d) + vec3(0.02, 0.10, 0.20) * d * d;
+  gl_FragColor = vec4(c * uOp, uOp); }`,
+  transparent: true, depthWrite: true, toneMapped: false }));
+oriOcc.frustumCulled = false; oriOcc.renderOrder = -25; oriGlobe.add(oriOcc);
+const oriHaloMat = new THREE.ShaderMaterial({
+  uniforms: { uAlpha: { value: 0 } },
+  vertexShader: `varying vec3 vN, vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `precision mediump float; varying vec3 vN, vV; uniform float uAlpha;
+void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float a = pow(f, 3.2) * uAlpha; gl_FragColor = vec4(vec3(0.25, 0.55, 1.0) * a, 1.0); }`,
+  ...ORI_BLEND, depthTest: true,
+});
+const oriHalo = new THREE.Mesh(new THREE.SphereGeometry(ORI_RG * 1.07, 40, 24), oriHaloMat);
+oriHalo.frustumCulled = false; oriHalo.renderOrder = 3; oriGlobe.add(oriHalo);
+// partículas del cuerpo que se funden en el mar (piscina propia)
+const oriPG = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(ORI_NP * 3), AG = new Float32Array(ORI_NP), Z = new Float32Array(ORI_NP), C = new Float32Array(ORI_NP * 3);
+  for (let i = 0; i < ORI_NP; i++) { AG[i] = 1; Z[i] = 0.05; C[i * 3] = 0.75; C[i * 3 + 1] = 0.93; C[i * 3 + 2] = 1; }
+  oriPG.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  oriPG.setAttribute('aAge', new THREE.BufferAttribute(AG, 1));
+  oriPG.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  oriPG.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
+  oriPG.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const oriPMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uAlpha: { value: 0.8 } },
+  vertexShader: `attribute float aSize, aAge; attribute vec3 aCol; uniform float uH, uAlpha; varying vec3 vC; varying float vA;
+void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float w = max(gl_Position.w, 0.1);
+  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, 1.5, 20.0); vA = uAlpha * (1.0 - aAge) * smoothstep(0.0, 0.12, aAge + 0.05); vC = aCol; }`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float a = 1.0 - r; a *= a; gl_FragColor = vec4(vC * a * vA, 1.0); }`,
+  ...ORI_BLEND, depthTest: false,
+});
+const oriParts = new THREE.Points(oriPG, oriPMat);
+oriParts.frustumCulled = false; oriParts.renderOrder = 4; oriParts.visible = false; scene.add(oriParts);
+const orp = { age: new Float32Array(ORI_NP), vel: new Float32Array(ORI_NP * 3), next: 0, acc: 0 };
+for (let i = 0; i < ORI_NP; i++) orp.age[i] = 1;
+
+ori.dur = (prefs.orillaMin || 7) * 60;
+ori.reset = function (at) { this.t = at || 0; this.t0 = null; this.yawSet = false; this.p = clamp(this.t / this.dur, 0, 1); };
+ori.seek = function (sec) { this.reset(sec); this.t0 = performance.now() / 1000 - this.t; this.yaw = bodyYaw; this.yawSet = true; };
+ori.setMin = function (m) {
+  prefs.orillaMin = Math.min(15, Math.max(3, +m || 7));
+  const p = this.dur > 0 ? this.t / this.dur : 0;
+  this.dur = prefs.orillaMin * 60;
+  this.t = p * this.dur; if (this.t0 != null) this.t0 = performance.now() / 1000 - this.t;
+  savePrefs();
+};
+const _oUp = new THREE.Vector3(0, 1, 0), _oDir = new THREE.Vector3(), _oQ = new THREE.Quaternion();
+function emitOrp(x, y, z, vx, vy, vz) {
+  const i = orp.next; orp.next = (orp.next + 1) % ORI_NP;
+  const P = oriPG.attributes.position.array;
+  P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
+  orp.vel[i * 3] = vx; orp.vel[i * 3 + 1] = vy; orp.vel[i * 3 + 2] = vz;
+  orp.age[i] = 0; oriPG.attributes.aAge.array[i] = 0;
+}
+function updateOrilla(dt, time) {
+  const want = prefs.scene === 'orilla' ? 1 : 0;
+  ori.vis += (want - ori.vis) * (1 - Math.exp(-dt / 0.8));
+  ori.body += ((want ? ori.bodyT : 1) - ori.body) * (1 - Math.exp(-dt / 1.0));
+  const vis = ori.vis > 0.01;
+  oriLocal.visible = oriGlobe.visible = oriParts.visible = vis;
+  if (!vis) return;
+  if (want) {
+    if (!ori.yawSet) { ori.yaw = bodyYaw; ori.yawSet = true; }
+    if (ori.t0 == null) ori.t0 = performance.now() / 1000 - ori.t;
+    ori.t = Math.min(ori.dur, performance.now() / 1000 - ori.t0);
+  }
+  const p = ori.p = clamp(ori.t / ori.dur, 0, 1), a = ori.vis;
+  const s = clamp((p - 0.60) / 0.40, 0, 1), S = s * s * (3 - 2 * s);
+  ori.s = S;
+  ori.bodyT = 1 - _smo(0.40, 0.62, p);
+  const lift = _smo(0.34, 0.56, p);
+  const yaw = ori.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  // el globo se aleja hacia delante y abajo (el visor no se mueve); la superficie local lo acompaña
+  const cx = head.x + fx * 55 * S, cy = (lift - ORI_RG) + (-33.4 - (lift - ORI_RG)) * S, cz = head.z + fz * 55 * S;
+  oriGlobe.position.set(cx, cy, cz);
+  _oDir.set(head.x - cx, head.y - cy, head.z - cz).normalize();
+  oriLocal.quaternion.setFromUnitVectors(_oUp, _oDir);
+  oriLocal.quaternion.multiply(_oQ.setFromAxisAngle(_oUp, yaw));
+  oriLocal.position.set(cx + _oDir.x * ORI_RG, cy + _oDir.y * ORI_RG, cz + _oDir.z * ORI_RG);
+  oriOcc.visible = s > 0.01; oriOcc.material.uniforms.uOp.value = 0.0001 + 0.95 * _smo(0.1, 0.5, s) * a;
+  const U = oriU;
+  U.uTime.value = time; U.uProg.value = p; U.uAlpha.value = a;
+  U.uMerge.value = _smo(0.36, 0.62, p); U.uWrap.value = _smo(0.40, 0.56, p);
+  U.uCurve.value = _smo(0, 0.5, s); U.uLocal.value = 1 - _smo(0.12, 0.6, s);
+  U.uRmax.value = 120 + (34 - 120) * U.uCurve.value;
+  U.uSpread.value = -0.6 + _smo(0.58, 0.99, p) * (Math.PI + 1.4);
+  U.uFogC.value.copy(env.mid);
+  const gA = _smo(0, 0.25, s) * a;
+  oriGPts.material.uniforms.uAlpha.value = gA;
+  oriHaloMat.uniforms.uAlpha.value = gA * 0.55;
+  oriGPts.visible = oriHalo.visible = gA > 0.01;
+  oriPlane.visible = U.uLocal.value > 0.02 && p < 0.60;
+  oriPts.visible = U.uLocal.value > 0.02;
+  // partículas del cuerpo que bajan y se reparten por la superficie del mar
+  const em = _smo(0.38, 0.46, p) * (1 - _smo(0.60, 0.68, p));
+  orp.acc += dt * 95 * em * a;
+  const nEm = Math.min(8, Math.floor(orp.acc)); orp.acc -= nEm;
+  for (let k = 0; k < nEm; k++) {
+    let x, y, z;
+    if (rnd() < 0.3) { const h = handP[rnd() < 0.5 ? 0 : 1]; x = h.x + (rnd() - 0.5) * 0.15; y = h.y + (rnd() - 0.5) * 0.15; z = h.z + (rnd() - 0.5) * 0.15; }
+    else { x = chestSmooth.x + (rnd() - 0.5) * 0.5; y = chestSmooth.y + (rnd() - 0.5) * 1.5; z = chestSmooth.z + (rnd() - 0.5) * 0.35; }
+    emitOrp(x, y, z, (rnd() - 0.5) * 0.12, -0.10 - rnd() * 0.18, (rnd() - 0.5) * 0.12);
+  }
+  const P = oriPG.attributes.position.array, AG = oriPG.attributes.aAge.array;
+  for (let i = 0; i < ORI_NP; i++) {
+    if (orp.age[i] >= 1) { AG[i] = 1; continue; }
+    orp.age[i] += dt / 5.5;
+    if (orp.age[i] >= 1) { AG[i] = 1; continue; }
+    const b = i * 3;
+    if (P[b + 1] < lift + 0.03) { // en el agua: se reparten hacia fuera, despacio
+      P[b + 1] = lift + 0.03; orp.vel[b + 1] = 0;
+      const dx = P[b] - head.x, dz = P[b + 2] - head.z, l = Math.hypot(dx, dz) || 1;
+      orp.vel[b] += dx / l * 0.5 * dt; orp.vel[b + 2] += dz / l * 0.5 * dt;
+    }
+    P[b] += orp.vel[b] * dt; P[b + 1] += orp.vel[b + 1] * dt; P[b + 2] += orp.vel[b + 2] * dt;
+    AG[i] = orp.age[i];
+  }
+  oriPG.attributes.position.needsUpdate = true; oriPG.attributes.aAge.needsUpdate = true;
+  oriPMat.uniforms.uAlpha.value = 0.85 * a;
+}
+
+/* ====================================================================
+   La membrana: una burbuja de luz que nace de la esfera del pecho,
+   envuelve el cuerpo y se vuelve transparente cuando las manos se abren
+   (distancia entre manos o entre mandos).
+   ==================================================================== */
+const memMat = new THREE.ShaderMaterial({
+  uniforms: { uT: { value: 0 }, uOp: { value: 0 } },
+  vertexShader: `varying vec3 vN, vV, vP; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; vP = position; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `precision mediump float; varying vec3 vN, vV, vP; uniform float uT, uOp;
+float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+void main(){
+  float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+  float fr = f * f;
+  vec3 irid = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + fr * 0.9 + vP.y * 0.35 + uT * 0.02));
+  vec3 base = mix(vec3(0.60, 0.82, 1.0), irid, 0.32);
+  float sp = step(0.9965, h3(floor(vP * 46.0) + floor(uT * 0.7)));
+  float rip = 0.5 + 0.5 * sin(vP.y * 14.0 + vP.x * 6.0 + uT * 0.6);
+  float a = (0.05 + 0.85 * fr + 0.05 * rip + sp * 0.35) * uOp;
+  gl_FragColor = vec4(base, clamp(a, 0.0, 1.0));
+}`,
+  transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending, toneMapped: false,
+});
+const memMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), memMat);
+memMesh.frustumCulled = false; memMesh.renderOrder = 6; memMesh.visible = false; scene.add(memMesh);
+function updateMembrana(dt, time) {
+  const want = prefs.membrana ? 1 : 0;
+  mem.w += (want - mem.w) * (1 - Math.exp(-dt / (want ? 2.6 : 0.9)));
+  memMesh.visible = mem.w > 0.01;
+  if (!memMesh.visible) return;
+  // apertura: distancia entre manos (o mandos). Sin manos detectadas, se queda en una apertura suave.
+  let d = 0.5;
+  if (handOn[0] && handOn[1]) d = handP[0].distanceTo(handP[1]);
+  let tgt = (handOn[0] && handOn[1]) ? _smo(0.30, 1.15, d) : 0.25;
+  if (mem.force != null) tgt = mem.force; // solo para pruebas
+  mem.open += (tgt - mem.open) * (1 - Math.exp(-dt / 0.35));
+  const op = 1 - mem.open * 0.93;
+  mem.op += (op - mem.op) * (1 - Math.exp(-dt / 0.3));
+  const R = 0.66 + 0.46 * mem.open;
+  mem.R += (R - mem.R) * (1 - Math.exp(-dt / 0.5));
+  const e = 1 - Math.pow(1 - clamp(mem.w, 0, 1), 3);
+  const cy = chestSmooth.y - 0.30 * e;
+  memMesh.position.set(chestSmooth.x, cy, chestSmooth.z);
+  const rr = Math.max(0.03, mem.R * e);
+  memMesh.scale.set(rr, rr * 1.35, rr);
+  memMat.uniforms.uT.value = time;
+  memMat.uniforms.uOp.value = mem.op * 0.55 * Math.min(1, mem.w * 2);
+}
+
 /* -------------------- Viaje cósmico (mundo de la guiada) */
 const cosmoGrp = new THREE.Group(); cosmoGrp.visible = false; scene.add(cosmoGrp);
 const COS_STAR = 900, COS_NEB = 36, COS_CITY = 180;
@@ -2142,16 +2476,18 @@ function update(dt, time) {
   if (typeof updateManosDeshacen === 'function') updateManosDeshacen(dt);
   if (typeof updateAtravesar === 'function') updateAtravesar(dt, time);
   if (typeof updateCosmo === 'function') updateCosmo(dt, time);
-  const atA2 = (typeof atr !== 'undefined' && prefs.scene === 'atravesar') ? atr.body : 1;
+  if (typeof updateOrilla === 'function') updateOrilla(dt, time);
+  if (typeof updateMembrana === 'function') updateMembrana(dt, time);
+  const atA2 = ((typeof atr !== 'undefined' && prefs.scene === 'atravesar') ? atr.body : 1) * ori.body;
   bodyMat.uniforms.uAlpha.value = bodyMatM.uniforms.uAlpha.value = 0.09 * cur.alpha * br * (1 - 0.7 * ex) * pf * gPw * atA2;
   bodyPts.visible = bodyPtsM.visible = handPtsM.visible = corePtsM.visible = gPw > 0.01;
   { const mdA = (typeof md !== 'undefined') ? (1 - md.w + md.w * md.solid) : 1;
-    const atA = (typeof atr !== 'undefined' && prefs.scene === 'atravesar') ? atr.body : 1;
+    const atA = ((typeof atr !== 'undefined' && prefs.scene === 'atravesar') ? atr.body : 1) * ori.body;
     const hA = 0.38 * cur.alpha * br * (1 - 0.3 * ex) * pf;
     handMat.uniforms.uAlpha.value = hA * gHm * mdA * atA; handMatM.uniforms.uAlpha.value = hA * gPw * mdA * atA; }
   dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf * gDm;
-  updateTorso(ex, pf, br);
-  corePf = pf;
+  updateTorso(ex, pf * ori.body, br);
+  corePf = pf * ori.body;
   updateBody(dt, time, ex);
   updateHands(dt, time, ex);
   updateCores(dt, time, pulse);
@@ -2384,7 +2720,8 @@ window.addEventListener('keydown', unlockAudio, { capture: true });
 
 /* ------------------------------------------------- elecciones (menú VR y 2D) */
 function chooseMode(mode) { ui.applyMode(String(mode)); }
-function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (id === 'orilla') ori.reset(); savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseMembrana(on) { prefs.membrana = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseFrases(on) { prefs.frasesOn = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseManos(on) { prefs.manosDeshacer = !!on; if (on && typeof md !== 'undefined') md.t = 0; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseGuia(id) {
@@ -2500,6 +2837,12 @@ const vrMenu = (() => {
       g.fillStyle = 'rgba(255,255,255,0.7)';
       for (const [a, b, z] of [[-8, 4, 2], [0, -2, 2.4], [8, 6, 1.8]]) { g.beginPath(); g.arc(cx + a, cy + b, z, 0, 7); g.fill(); }
     }
+    else if (kind === 'orilla') {
+      const gr = g.createLinearGradient(cx, cy - r, cx, cy + r); gr.addColorStop(0, '#2a3a66'); gr.addColorStop(0.5, '#2f7fa0'); gr.addColorStop(1, '#0b2a52');
+      g.fillStyle = gr; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      g.fillStyle = '#b79c78'; g.beginPath(); g.moveTo(cx - r, cy + 14); g.quadraticCurveTo(cx, cy + 6, cx + r, cy + 15); g.lineTo(cx + r, cy + r); g.lineTo(cx - r, cy + r); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(cx - 18, cy + 4); g.quadraticCurveTo(cx, cy - 2, cx + 18, cy + 4); g.stroke();
+    }
     else if (kind === 'blanco') { g.fillStyle = '#fff'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     else { const gr = g.createLinearGradient(cx - r, cy - r, cx + r, cy + r); gr.addColorStop(0, '#2a62d9'); gr.addColorStop(1, '#8a4ae0'); g.fillStyle = gr; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     g.restore(); g.lineWidth = 2; g.strokeStyle = 'rgba(200,215,255,0.5)'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
@@ -2560,19 +2903,18 @@ const vrMenu = (() => {
         const x = 36 + (k % 3) * 256, y = 186 + Math.floor(k / 3) * 62;
         button(x, y, 248, 56, SCENE_NAMES[id], { sel: prefs.scene === id, small: true, fs: 16, icon: id, act: () => chooseScene(id) });
       });
-      button(36, 314, 748, 56, 'Atravesar y ser el lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 20, icon: 'atravesar', act: () => chooseScene('atravesar') });
+      button(36, 314, 376, 56, 'Atravesar y ser el lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 17, icon: 'atravesar', act: () => chooseScene('atravesar') });
+      button(416, 314, 368, 56, 'Orilla de partículas', { sel: prefs.scene === 'orilla', small: true, fs: 18, icon: 'orilla', act: () => chooseScene('orilla') });
       let yb = 378;
       if (prefs.scene === 'atravesar') {
         button(36, 378, 376, 50, 'Plaza', { sel: prefs.atravesarVar === 'plaza', small: true, act: () => chooseAtravesarVar('plaza') });
         button(416, 378, 368, 50, 'Naturaleza', { sel: prefs.atravesarVar === 'naturaleza', small: true, act: () => chooseAtravesarVar('naturaleza') });
         yb = 436;
       }
-      text('FRASES DE LUZ', 38, yb, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
-      button(36, yb + 8, 376, 46, 'Encendidas', { sel: prefs.frasesOn, small: true, act: () => chooseFrases(true) });
-      button(416, yb + 8, 368, 46, 'Apagadas', { sel: !prefs.frasesOn, small: true, act: () => chooseFrases(false) });
-      text('MANOS QUE SE DESHACEN', 38, yb + 64, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
-      button(36, yb + 72, 376, 46, 'Encendidas', { sel: prefs.manosDeshacer, small: true, act: () => chooseManos(true) });
-      button(416, yb + 72, 368, 46, 'Apagadas', { sel: !prefs.manosDeshacer, small: true, act: () => chooseManos(false) });
+      text('OPCIONES · toca para encender o apagar', 38, yb + 8, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
+      button(36, yb + 22, 248, 60, (prefs.frasesOn ? '✓ ' : '') + 'Frases de luz', { sel: prefs.frasesOn, small: true, fs: 17, act: () => chooseFrases(!prefs.frasesOn) });
+      button(292, yb + 22, 248, 60, (prefs.manosDeshacer ? '✓ ' : '') + 'Manos que se deshacen', { sel: prefs.manosDeshacer, small: true, fs: 15, act: () => chooseManos(!prefs.manosDeshacer) });
+      button(548, yb + 22, 236, 60, (prefs.membrana ? '✓ ' : '') + 'La membrana', { sel: prefs.membrana, small: true, fs: 17, act: () => chooseMembrana(!prefs.membrana) });
     } else {
       text('ESTILO DE ENERGÍA', 38, 210, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       STATES.forEach((st, k) => {
@@ -2813,6 +3155,10 @@ const ui = (() => {
     showEl('sec-guia', gOn);
     showEl('sec-atrav', prefs.scene === 'atravesar');
     showEl('sec-abierto', prefs.scene === 'abierto');
+    showEl('sec-orilla', prefs.scene === 'orilla');
+    setPressed($('opt-membrana'), 'data-membrana', prefs.membrana ? 'on' : 'off');
+    { const vo = $('v-orilla'); if (vo) vo.textContent = String(prefs.orillaMin).replace('.', ',') + ' min';
+      const po = $('p-orilla'); if (po && po !== document.activeElement) po.value = prefs.orillaMin; }
     const va = $('v-abierto'); if (va) va.textContent = String(prefs.abiertoMin).replace('.', ',') + ' min';
     const pa = $('p-abierto'); if (pa && pa !== document.activeElement) pa.value = prefs.abiertoMin;
     const ta = $('p-frases');
@@ -2880,6 +3226,13 @@ const ui = (() => {
   const om = $('opt-manos'); if (om) om.addEventListener('click', (e) => { const b = e.target.closest('button[data-manos]'); if (b) chooseManos(b.getAttribute('data-manos') === 'on'); });
   const og = $('opt-guia'); if (og) og.addEventListener('click', (e) => { const b = e.target.closest('button[data-guia]'); if (b) chooseGuia(b.getAttribute('data-guia')); });
   const ol = $('opt-lugar'); if (ol) ol.addEventListener('click', (e) => { const b = e.target.closest('button[data-lugar]'); if (b) chooseAtravesarVar(b.getAttribute('data-lugar')); });
+  const omb = $('opt-membrana'); if (omb) omb.addEventListener('click', (e) => { const b = e.target.closest('button[data-membrana]'); if (b) chooseMembrana(b.getAttribute('data-membrana') === 'on'); });
+  const po2 = $('p-orilla');
+  if (po2) {
+    const go2 = () => { ori.setMin(po2.value); const vo = $('v-orilla'); if (vo) vo.textContent = String(prefs.orillaMin).replace('.', ',') + ' min'; };
+    po2.addEventListener('input', go2); po2.addEventListener('change', go2);
+    po2.addEventListener('pointerdown', (e) => e.stopPropagation());
+  }
   const pa = $('p-abierto');
   if (pa) {
     const go = () => { if (typeof abierto !== 'undefined' && abierto.setMin) abierto.setMin(pa.value); else { prefs.abiertoMin = Math.min(12, Math.max(3, +pa.value || 6.5)); savePrefs(); } const va = $('v-abierto'); if (va) va.textContent = String(prefs.abiertoMin).replace('.', ',') + ' min'; };
@@ -2948,4 +3301,4 @@ checkXR();
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

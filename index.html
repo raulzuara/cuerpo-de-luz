@@ -93,6 +93,7 @@
     -webkit-user-select:text;user-select:text;touch-action:auto;
   }
   #p-frases:focus{outline:none;border-color:rgba(200,220,255,.55)}
+  .hint{margin:6px 0 8px;opacity:.55;font-size:11px;line-height:1.4;letter-spacing:.02em;text-transform:none}
   #manos-hint,#frases-hint{margin:6px 0 8px;opacity:.55;font-size:11px;line-height:1.4;letter-spacing:.02em;text-transform:none}
 </style>
 </head>
@@ -120,6 +121,7 @@
     <button type="button" data-scene="expansion">Universo en expansión</button>
     <button type="button" data-scene="abierto">Disolución en lo abierto</button>
     <button type="button" data-scene="atravesar">Atravesar y ser el lugar</button>
+    <button type="button" data-scene="orilla">Orilla de partículas</button>
   </div>
   <div id="sec-atrav" hidden>
     <label>Lugar al que acercarte</label>
@@ -132,6 +134,17 @@
     <label>Duración de la disolución <span class="val" id="v-abierto">6,5 min</span></label>
     <input id="p-abierto" type="range" min="3" max="12" step="0.5" value="6.5">
   </div>
+  <div id="sec-orilla" hidden>
+    <label>Duración de la orilla <span class="val" id="v-orilla">7 min</span></label>
+    <input id="p-orilla" type="range" min="3" max="15" step="0.5" value="7">
+    <p class="hint">Arena y agua se hacen partículas, tu cuerpo se funde en el mar y el mar rodea el planeta. Pulsa de nuevo «Orilla de partículas» para empezar otra vez.</p>
+  </div>
+  <label>La membrana</label>
+  <div class="opts" id="opt-membrana">
+    <button type="button" data-membrana="on">Encendida</button>
+    <button type="button" data-membrana="off" aria-pressed="true">Apagada</button>
+  </div>
+  <p class="hint">Una burbuja de luz nace de la esfera del pecho y te envuelve; al abrir las manos se vuelve transparente.</p>
   <label>Frases de luz</label>
   <div class="opts" id="opt-frases">
     <button type="button" data-frases="on">Encendidas</button>
