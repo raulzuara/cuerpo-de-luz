@@ -167,3 +167,31 @@ A petición directa de Raúl, añadir una vista dedicada **«Playa 16K»** (`pla
 - **Cubemap 6 × `4096 × 4096` (100,7 Mpx efectivos)**: supera limpiamente el límite WebGL de `8192 px` por textura manteniendo el 100 % de la nitidez horizontal nativa de 16K (`4096 px` por cada 90° en el horizonte), con densidad uniforme sin distorsión polar y **cero costuras** gracias al filtrado hardware `TEXTURE_CUBE_MAP` de WebGL2 con mipmaps y anisotropía máxima.
 - **Carga progresiva bajo demanda**: los 6 JPEG progresivos en `assets/playa16k/` (**14,27 MB** en total) solo se descargan al entrar en «Playa 16K», nunca en el arranque. Al seleccionar la vista aparece al instante `orilla_cielo_2k.jpg` y en cuanto cargan las 6 caras 4K hace una transición suave (`fade`) a la fotografía 16K pura.
 - **Integración limpia**: sin tocar ninguna vista existente; disponible en el menú VR (pestaña Espacio → «Playa 16K») y en el panel 2D.
+
+---
+
+## Ronda 5 · 2026-12-22 18:22 CET · Nueva vista aditiva «Horizonte nocturno» (espejo infinito de agua negra + paralaje estéreo real)
+
+### Decisión tomada
+Añadir una nueva vista espacial aditiva, **«Horizonte nocturno»** (`horizonte-nocturno`, alias `?fondo=horizonte-nocturno`, `?fondo=horizonte`, `?fondo=espejo-estelar`, `?fondo=salar`), pensada para multiplicar la sensación de calma y profundidad estereoscópica en Meta Quest manteniendo intactas todas las vistas anteriores (`Espacio profundo`, `Respiración estelar`, `Universo`, `Orilla`, `Playa 16K`, etc.).
+
+### Qué se ha cambiado
+- **`main.js`**:
+  - **Cielo negro puro con 3.600 estrellas a distancia segura (`>= 5,0 m`)**: hemisferio superior con temperaturas de color físicas (ámbar → blanco → azul), brillo gaussiano de núcleo nítido, parpadeo sutil, arco galáctico lejano ultradiscreto y tramado (*dithering*) 8-bit sin bandas. `dust: 0` y sin silueta de torso/brazos (manos de luz intactas).
+  - **Reflejo estereoscópico real en 3D (`horReflStars`)**: en lugar de una textura plana en el suelo, las 3.600 estrellas se reflejan ópticamente en espacio 3D bajo el plano de agua (`y = 2 * waterY - starY`, con `waterY = -1,55 m`), aplicando Fresnel físico (reflejo intenso en ángulo rasante cerca del horizonte y suave bajo los pies), elongación vertical sutil y micro-rizos de agua, generando **paralaje binocular real** en VR (sensación tipo Salar de Uyuni nocturno).
+  - **Espejo de agua calma infinita (`horWater`) + fugaces sincronizadas**: plano de agua obsidiana de 3 octavas analíticas muy lentas con ondas concéntricas suaves que se alejan bajo el usuario, y estrellas fugaces lejanas sincronizadas con su reflejo sobre el agua.
+  - **Audio y menús**: integrado con peso `1.0` y atenuación de dron (`0.35`) en el paisaje sonoro cósmico binaural; añadido en el menú 2D (`index.html`) y en el menú VR (pestaña Espacio, reorganizando filas 3 y 4 en rejilla limpia de 4×2 botones cómodos de 184×50 px).
+- **`index.html`**: nuevo botón `Horizonte nocturno` junto a `Respiración estelar`.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: `SYNTAX_OK`.
+- Google Chrome headless con WebGL (Playwright):
+  - `0` `pageerror`, `0` `console.error`.
+  - `horizonte-nocturno`: `horVis: true`, `horAlpha: 1`, `starCount: 3600`, `minDist: 5.009 m`, `minStarY: 0.175`, `dust: 0`. Captura visual verificada: cielo negro puro estrellado, horizonte sutil infinito y reflejo 3D sobre el espejo de agua.
+  - Menú 2D (`#gear` → `#panel.open === true`) y menú VR (`vrMenu.toggle()` abrir/cerrar) operativos.
+  - Barrido completo de las 15 escenas (`negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `playa-16k`, `orilla-real`, `orilla-rt`, `cosmos-real`, `blanco`, `tonos`, `expansion`, `llega`, `abierto`, `atravesar`) sin errores y con `espacio-profundo` intacto.
+
+### Hipótesis de mayor valor para la Ronda 6
+1. **Selector de ritmo respiratorio + háptica suave opcional en «Respiración estelar»**: elegir patrón 4-6 relajante, 5-5 coherencia cardíaca o 4-7-8 descanso desde el menú 2D/VR (sincronizado con el paisaje sonoro cósmico) y pulso háptico muy suave al iniciar cada inhalación para poder cerrar los ojos en Quest.
+2. **Estelas gravitatorias ultra-sutiles en manos de luz para vistas espaciales**: respuesta orgánica muy delicada al mover las manos en «Espacio profundo» / «Horizonte nocturno» / «Respiración estelar» respetando negro puro y distancia mínima `>= 4,5 m`.
+3. **Ajuste fino de altura/distancia del horizonte y brillo estelar desde el menú VR**: controles rápidos de densidad/brillo también accesibles en VR sin salir de las gafas.

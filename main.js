@@ -10,10 +10,10 @@ const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'playa-16k', 'cosmos-real', 'cosmos-rt'];
+const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'horizonte-nocturno', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'playa-16k', 'cosmos-real', 'cosmos-rt'];
 const ORI_IDS = ['orilla', 'orilla-real', 'orilla-rt'], COS_IDS = ['cosmos-real', 'cosmos-rt'];
 const isOri = (id) => ORI_IDS.includes(id), isCos = (id) => COS_IDS.includes(id);
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'playa-16k': 'Playa 16K', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', 'horizonte-nocturno': 'Horizonte nocturno', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'playa-16k': 'Playa 16K', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
@@ -37,6 +37,7 @@ prefs.trunk = prefs.trunk !== false && prefs.trunk !== 'off' && prefs.trunk !== 
 const fondo = params.get('fondo') || params.get('scene');
 if (fondo === 'expansion' || fondo === 'expansión') prefs.scene = 'expansion';
 else if (fondo === 'respiracion-estelar' || fondo === 'respiracion') prefs.scene = 'respiracion-estelar';
+else if (fondo === 'horizonte-nocturno' || fondo === 'horizonte' || fondo === 'espejo-estelar' || fondo === 'salar') prefs.scene = 'horizonte-nocturno';
 else if (fondo === 'espacio-profundo' || fondo === 'profundo' || fondo === 'universo-profundo') prefs.scene = 'espacio-profundo';
 else if (fondo === 'llega' || fondo === 'universo-llega' || fondo === 'llegando') prefs.scene = 'llega';
 else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
@@ -335,6 +336,9 @@ function sceneTargets(id, time) {
   } else if (id === 'respiracion-estelar') {
     T.top.setRGB(0.0012, 0.0016, 0.0070); T.mid.setRGB(0.0030, 0.0036, 0.0110); T.bot.setRGB(0.0006, 0.0008, 0.0035);
     T.acc.setRGB(0.0015, 0.0012, 0.004); T.star = 0; T.light = 0; T.dust = 0.0;
+  } else if (id === 'horizonte-nocturno') {
+    T.top.setRGB(0.0004, 0.0006, 0.0022); T.mid.setRGB(0.0012, 0.0018, 0.0055); T.bot.setRGB(0.0002, 0.0003, 0.0012);
+    T.acc.setRGB(0.0008, 0.0012, 0.0032); T.star = 0; T.light = 0; T.dust = 0.0;
   } else if (id === 'llega') {
     T.top.setRGB(0.003, 0.004, 0.016); T.mid.setRGB(0.007, 0.008, 0.026); T.bot.setRGB(0.002, 0.002, 0.010);
     T.acc.setRGB(0.005, 0.002, 0.010); T.star = 0; T.light = 0; T.dust = 0.12;
@@ -826,6 +830,215 @@ function updateRespiracion(dt, time) {
   respU.uBright.value = 0.55 + 0.55 * (prefs.brightness ?? 1);
   respU.uDens.value = clamp(0.35 + 0.6 * (prefs.density ?? 1) * quality, 0.3, 1.05);
   respU.uPx.value = Math.min(2, renderer.getPixelRatio ? renderer.getPixelRatio() : 1);
+}
+
+/* --- Horizonte nocturno (Ronda 5): cielo negro estrellado >= 5 m + espejo infinito de agua calma con paralaje estereoscópico real --- */
+const horGrp = new THREE.Group(); horGrp.visible = false; scene.add(horGrp);
+const HOR_N = 3600, HOR_MIN = 5.0, HOR_WATER_Y = -1.55;
+const horU = {
+  uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 },
+  uDens: { value: 1 }, uSpeed: { value: 0.4 }, uPx: { value: 1 }, uWaterY: { value: HOR_WATER_Y },
+};
+const horDomeMat = new THREE.ShaderMaterial({
+  uniforms: horU, side: THREE.BackSide, depthWrite: false, depthTest: false, transparent: true,
+  vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: [
+    'uniform float uTime, uAlpha, uBright; varying vec3 vD;',
+    'float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }',
+    'float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);',
+    ' return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),',
+    '  mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }',
+    'void main(){ vec3 d = normalize(vD);',
+    ' vec3 sky = mix(vec3(0.0014,0.0022,0.0068), vec3(0.0003,0.0005,0.0018), smoothstep(0.0, 0.55, d.y));',
+    ' float mwAxis = abs(dot(d, normalize(vec3(0.36, 0.46, -0.81))));',
+    ' float mw = exp(-mwAxis*mwAxis*18.0) * smoothstep(0.02, 0.25, d.y);',
+    ' float mn = n3(d*3.2 + vec3(0.0, uTime*0.002, 0.0))*0.6 + n3(d*7.4)*0.4;',
+    ' sky += vec3(0.006, 0.009, 0.018) * mw * smoothstep(0.38, 0.88, mn);',
+    ' vec3 deepWater = mix(vec3(0.0026,0.0046,0.0105), vec3(0.0002,0.0004,0.0014), smoothstep(0.0, -0.45, d.y));',
+    ' vec3 col = d.y >= 0.0 ? sky : deepWater;',
+    ' float glow = exp(-abs(d.y) * 28.0);',
+    ' col += vec3(0.016, 0.028, 0.056) * glow;',
+    ' col = col * uBright + (h(d*913.0 + uTime) - 0.5) / 255.0;',
+    ' gl_FragColor = vec4(max(col, 0.0), uAlpha); }',
+  ].join('\n'),
+});
+const horDome = new THREE.Mesh(new THREE.SphereGeometry(48, 32, 24), horDomeMat);
+horDome.renderOrder = -96; horDome.frustumCulled = false; horGrp.add(horDome);
+
+const horStarGeo = (() => {
+  let s = 1337; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const P = new Float32Array(HOR_N * 3), C = new Float32Array(HOR_N * 3);
+  const Z = new Float32Array(HOR_N), R = new Float32Array(HOR_N), S = new Float32Array(HOR_N);
+  const tcol = (k) => {
+    const stops = [[1.0, 0.72, 0.46], [1.0, 0.87, 0.70], [1.0, 0.97, 0.93], [0.91, 0.95, 1.0], [0.68, 0.80, 1.0]];
+    const x = k * 4, i = Math.min(3, Math.floor(x)), f = x - i, a = stops[i], b = stops[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  };
+  for (let i = 0; i < HOR_N; i++) {
+    let x, y, z, l;
+    do { x = rnd() * 2 - 1; y = rnd(); z = rnd() * 2 - 1; l = Math.hypot(x, y, z); } while (l > 1 || l < 0.05 || y / l < 0.018);
+    const far = i < HOR_N * 0.65;
+    const dist = far ? 26 + rnd() * 18 : HOR_MIN + Math.pow(rnd(), 0.85) * 21;
+    P[i * 3] = x / l * dist; P[i * 3 + 1] = y / l * dist; P[i * 3 + 2] = z / l * dist;
+    const c = tcol(Math.pow(rnd(), 0.92)); C[i * 3] = c[0]; C[i * 3 + 1] = c[1]; C[i * 3 + 2] = c[2];
+    const mag = Math.pow(rnd(), 3.1);
+    Z[i] = 1.05 + mag * 3.5; R[i] = rnd(); S[i] = y / l;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  g.setAttribute('aRnd', new THREE.BufferAttribute(R, 1));
+  g.setAttribute('aElev', new THREE.BufferAttribute(S, 1));
+  g.userData.minDist = HOR_MIN;
+  return g;
+})();
+
+const horStarMat = new THREE.ShaderMaterial({
+  uniforms: horU, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, vertexColors: true,
+  vertexShader: [
+    'uniform float uDens, uPx, uTime; attribute float aSize, aRnd, aElev; varying vec3 vC; varying float vA;',
+    'void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+    ' float keep = smoothstep(aRnd - 0.07, aRnd + 0.07, uDens);',
+    ' float tw = 0.88 + 0.12 * sin(uTime * (0.35 + aRnd * 0.7) + aRnd * 62.83);',
+    ' float ext = smoothstep(0.015, 0.10, aElev);',
+    ' vC = color; vA = keep * tw * (0.45 + 0.55 * ext);',
+    ' gl_PointSize = clamp(aSize * uPx, 1.0, 6.5);',
+    ' gl_Position = projectionMatrix * mv; }',
+  ].join('\n'),
+  fragmentShader: [
+    'uniform float uAlpha, uBright; varying vec3 vC; varying float vA;',
+    'void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float r2 = dot(q, q); if (r2 > 1.0) discard;',
+    ' float core = exp(-r2 * 4.4) + 0.35 * exp(-r2 * 16.0);',
+    ' float a = core * vA * uAlpha * uBright; gl_FragColor = vec4(vC * a, a); }',
+  ].join('\n'),
+});
+const horStars = new THREE.Points(horStarGeo, horStarMat);
+horStars.renderOrder = -91; horStars.frustumCulled = false; horGrp.add(horStars);
+
+// Reflejo estereoscópico real en 3D: cada estrella proyectada exactamente bajo el plano de agua (y = 2*uWaterY - starY) con Fresnel y micro-rizos.
+const horReflMat = new THREE.ShaderMaterial({
+  uniforms: horU, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, vertexColors: true,
+  vertexShader: [
+    'uniform float uDens, uPx, uTime, uSpeed, uWaterY; attribute float aSize, aRnd, aElev;',
+    'varying vec3 vC; varying float vA; varying float vStretch;',
+    'void main(){',
+    ' float grazing = clamp(1.0 - aElev, 0.0, 1.0);',
+    ' float t = uTime * (0.35 + 0.45 * uSpeed);',
+    ' float w1 = sin(position.x * 0.45 + position.z * 0.31 + t * 0.9 + aRnd * 12.0);',
+    ' float w2 = cos(position.x * 0.27 - position.z * 0.52 - t * 0.7 + aRnd * 25.0);',
+    ' float shim = (0.014 + 0.052 * grazing * grazing);',
+    ' vec3 rp = vec3(position.x + w1 * shim, 2.0 * uWaterY - position.y, position.z + w2 * shim);',
+    ' vec4 mv = modelViewMatrix * vec4(rp, 1.0);',
+    ' float keep = smoothstep(aRnd - 0.07, aRnd + 0.07, uDens);',
+    ' float fresnel = 0.24 + 0.68 * pow(grazing, 2.8);',
+    ' float shimmer = 0.80 + 0.20 * sin(t * (1.2 + aRnd * 1.4) + aRnd * 50.0);',
+    ' vC = mix(color, color * vec3(0.84, 0.92, 1.0), 0.25);',
+    ' vA = keep * fresnel * shimmer * (0.55 + 0.45 * smoothstep(0.015, 0.09, aElev));',
+    ' vStretch = 1.0 + 1.15 * pow(grazing, 2.2);',
+    ' gl_PointSize = clamp(aSize * (1.05 + 0.45 * grazing) * uPx, 1.1, 8.0);',
+    ' gl_Position = projectionMatrix * mv; }',
+  ].join('\n'),
+  fragmentShader: [
+    'uniform float uAlpha, uBright; varying vec3 vC; varying float vA; varying float vStretch;',
+    'void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; q.x *= vStretch; float r2 = dot(q, q); if (r2 > 1.0) discard;',
+    ' float core = exp(-r2 * 3.6) + 0.22 * exp(-r2 * 11.0);',
+    ' float a = core * vA * uAlpha * uBright * 0.82; gl_FragColor = vec4(vC * a, a); }',
+  ].join('\n'),
+});
+const horReflStars = new THREE.Points(horStarGeo, horReflMat);
+horReflStars.renderOrder = -93; horReflStars.frustumCulled = false; horGrp.add(horReflStars);
+
+// Espejo de agua calma infinita bajo los pies (brillo rasante sutil + ondas concéntricas lentísimas).
+const horWaterMat = new THREE.ShaderMaterial({
+  uniforms: horU, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+  vertexShader: 'varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: [
+    'uniform float uTime, uAlpha, uBright, uSpeed; varying vec3 vW;',
+    'void main(){',
+    ' vec2 xz = vW.xz; float r = length(xz); if (r > 68.0) discard;',
+    ' float t = uTime * (0.28 + 0.35 * uSpeed);',
+    ' float w = sin(xz.x * 0.65 + xz.y * 0.42 + t * 0.85) * 0.5 + sin(xz.x * 0.38 - xz.y * 0.78 - t * 0.62) * 0.35 + cos(xz.x * 1.15 + xz.y * 0.95 + t * 0.48) * 0.15;',
+    ' float sheen = pow(max(0.0, w * 0.5 + 0.5), 4.0);',
+    ' float ring = pow(max(0.0, sin(r * 1.25 - t * 0.95)), 6.0) * smoothstep(1.8, 3.6, r) * smoothstep(22.0, 7.0, r);',
+    ' float farFade = smoothstep(68.0, 14.0, r);',
+    ' float nearFade = smoothstep(0.9, 3.0, r);',
+    ' float grazing = smoothstep(2.0, 26.0, r);',
+    ' vec3 col = mix(vec3(0.09, 0.16, 0.30), vec3(0.18, 0.28, 0.48), grazing);',
+    ' float a = (sheen * 0.036 * grazing * nearFade + ring * 0.028) * farFade * uAlpha * uBright;',
+    ' gl_FragColor = vec4(col * a, a); }',
+  ].join('\n'),
+});
+const horWaterGeo = new THREE.CircleGeometry(68, 72);
+horWaterGeo.rotateX(-Math.PI / 2);
+const horWater = new THREE.Mesh(horWaterGeo, horWaterMat);
+horWater.position.set(0, HOR_WATER_Y, 0);
+horWater.renderOrder = -92; horWater.frustumCulled = false; horGrp.add(horWater);
+
+// Estrella fugaz lejana sincronizada con su reflejo en el espejo de agua.
+function makeHorMeteor(isRefl) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  geo.setAttribute('aEnd', new THREE.BufferAttribute(new Float32Array([0, 1]), 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uAlpha: { value: 0 }, uColor: { value: new THREE.Color(isRefl ? 0x9ec4ff : 0xddeaff) } },
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'attribute float aEnd; varying float vE; void main(){ vE = aEnd; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform float uAlpha; uniform vec3 uColor; varying float vE; void main(){ float a = pow(vE, 2.2) * uAlpha; gl_FragColor = vec4(uColor * a, a); }',
+  });
+  const line = new THREE.Line(geo, mat);
+  line.visible = false; line.frustumCulled = false; line.renderOrder = isRefl ? -92 : -90;
+  horGrp.add(line);
+  return { line, geo, mat };
+}
+const horMetTop = makeHorMeteor(false), horMetRef = makeHorMeteor(true);
+const horMetSt = { active: false, t: 0, dur: 1.4, next: 9 + Math.random() * 8, p0: new THREE.Vector3(), dir: new THREE.Vector3(), len: 3.4 };
+function spawnHorMeteor() {
+  const az = Math.random() * Math.PI * 2, el = 0.22 + Math.random() * 0.55, R = 34;
+  horMetSt.p0.set(Math.cos(az) * Math.cos(el) * R, Math.sin(el) * R, Math.sin(az) * Math.cos(el) * R);
+  const tAz = az + (Math.random() < 0.5 ? 1 : -1) * (0.4 + Math.random() * 0.45);
+  horMetSt.dir.set(Math.cos(tAz) * 10, -2.2 - Math.random() * 2.5, Math.sin(tAz) * 10).normalize();
+  horMetSt.t = 0; horMetSt.dur = 1.2 + Math.random() * 0.6; horMetSt.len = 2.8 + Math.random() * 2.2;
+  horMetSt.active = true; horMetTop.line.visible = horMetRef.line.visible = true;
+}
+const horState = { alpha: 0, minDist: HOR_MIN, waterY: HOR_WATER_Y, starCount: HOR_N };
+function updateHorizonte(dt, time) {
+  const want = prefs.scene === 'horizonte-nocturno' ? 1 : 0;
+  horState.alpha += (want - horState.alpha) * (1 - Math.exp(-dt / 0.65));
+  if (horState.alpha < 0.002 && !want) horState.alpha = 0;
+  horGrp.visible = horState.alpha > 0.01;
+  if (!horGrp.visible) { horMetTop.line.visible = horMetRef.line.visible = false; return; }
+  const br = 0.55 + 0.55 * (prefs.brightness ?? 1);
+  const dens = clamp(0.45 + 0.55 * (prefs.density ?? 1) * quality, 0.4, 1.05);
+  const spd = SPEED[prefs.speed] ?? 0.4;
+  horGrp.position.copy(head);
+  horU.uTime.value = time; horU.uAlpha.value = horState.alpha; horU.uBright.value = br;
+  horU.uDens.value = dens; horU.uSpeed.value = spd;
+  horU.uPx.value = Math.min(2, renderer.getPixelRatio ? renderer.getPixelRatio() : 1);
+  if (!horMetSt.active) {
+    horMetSt.next -= dt;
+    if (horMetSt.next <= 0) spawnHorMeteor();
+  } else {
+    horMetSt.t += dt;
+    const u = horMetSt.t / horMetSt.dur;
+    if (u >= 1) {
+      horMetSt.active = false; horMetTop.line.visible = horMetRef.line.visible = false;
+      horMetSt.next = 11 + Math.random() * 10;
+    } else {
+      const dist = u * 11.5;
+      const hx = horMetSt.p0.x + horMetSt.dir.x * dist, hy = horMetSt.p0.y + horMetSt.dir.y * dist, hz = horMetSt.p0.z + horMetSt.dir.z * dist;
+      const tx = hx - horMetSt.dir.x * horMetSt.len, ty = hy - horMetSt.dir.y * horMetSt.len, tz = hz - horMetSt.dir.z * horMetSt.len;
+      const aTop = horMetTop.geo.attributes.position.array;
+      aTop[0] = tx; aTop[1] = ty; aTop[2] = tz; aTop[3] = hx; aTop[4] = hy; aTop[5] = hz;
+      horMetTop.geo.attributes.position.needsUpdate = true;
+      const aRef = horMetRef.geo.attributes.position.array;
+      aRef[0] = tx; aRef[1] = 2 * HOR_WATER_Y - ty; aRef[2] = tz; aRef[3] = hx; aRef[4] = 2 * HOR_WATER_Y - hy; aRef[5] = hz;
+      horMetRef.geo.attributes.position.needsUpdate = true;
+      const envA = Math.sin(u * Math.PI) * horState.alpha * br;
+      horMetTop.mat.uniforms.uAlpha.value = envA * 0.65;
+      horMetRef.mat.uniforms.uAlpha.value = envA * 0.42;
+    }
+  }
 }
 
 let profAlpha = 0;
@@ -3032,6 +3245,7 @@ function update(dt, time) {
   expStars.visible = expNeb.visible = expOn;
   if (typeof updateProfundo === 'function') updateProfundo(dt, time);
   if (typeof updateRespiracion === 'function') updateRespiracion(dt, time);
+  if (typeof updateHorizonte === 'function') updateHorizonte(dt, time);
   if (typeof updateLlega === 'function') updateLlega(dt, time);
   if (expOn) {
     expStars.position.copy(head); expNeb.position.copy(head);
@@ -3058,7 +3272,7 @@ function update(dt, time) {
   updateTorso(ex, pf * ori.body, br);
   const isPlayaPure = prefs.scene === 'playa-16k';
   handPts.visible = corePts.visible = dustPts.visible = !isPlayaPure;
-  if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
+  if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
   if (isPlayaPure) { bodyPts.visible = bodyPtsM.visible = torso.visible = torsoM.visible = handPts.visible = handPtsM.visible = corePts.visible = corePtsM.visible = dustPts.visible = false; }
   corePf = pf * ori.body;
   updateBody(dt, time, ex);
@@ -3186,7 +3400,7 @@ const audio = (() => {
   }
 
   function sceneCosmicWeight(sc) {
-    if (sc === 'espacio-profundo' || sc === 'respiracion-estelar') return 1.0;
+    if (sc === 'espacio-profundo' || sc === 'respiracion-estelar' || sc === 'horizonte-nocturno') return 1.0;
     if (sc === 'universo' || sc === 'expansion' || sc === 'llega' || sc === 'cosmos-real' || sc === 'cosmos-rt') return 0.75;
     if (sc === 'orilla' || sc === 'orilla-real' || sc === 'orilla-rt') return 0.30;
     return 0.45;
@@ -3244,7 +3458,7 @@ const audio = (() => {
     const tau = Math.max(0.08, finite(sec, 0.25));
     if (master) smooth(master.gain, bodyOn ? MASTER * vol : 0, tau);
     if (bodyMix) {
-      const soften = cosmicOn && (prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar') ? 0.35 : 1.0;
+      const soften = cosmicOn && (prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno') ? 0.35 : 1.0;
       smooth(bodyMix.gain, soften, 0.65);
     }
     if (cosmicMaster) smooth(cosmicMaster.gain, cState.master, cosmicOn ? 0.45 : 0.32);
@@ -3761,13 +3975,14 @@ const vrMenu = (() => {
         const x = 36 + (k % 3) * 256, y = 186 + Math.floor(k / 3) * 62;
         button(x, y, 248, 56, SCENE_NAMES[id], { sel: prefs.scene === id, small: true, fs: 16, icon: id, act: () => chooseScene(id) });
       });
-      button(36, 314, 244, 50, 'Atravesar lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 15, icon: 'atravesar', act: () => chooseScene('atravesar') });
-      button(288, 314, 244, 50, 'Orilla', { sel: isOri(prefs.scene), small: true, fs: 17, icon: 'orilla', act: () => chooseScene(isOri(prefs.oriLast) ? prefs.oriLast : 'orilla') });
-      button(540, 314, 244, 50, 'Playa 16K', { sel: prefs.scene === 'playa-16k', small: true, fs: 17, icon: 'orilla', act: () => chooseScene('playa-16k') });
+      button(36, 314, 184, 50, 'Atravesar lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 14, icon: 'atravesar', act: () => chooseScene('atravesar') });
+      button(224, 314, 184, 50, 'Orilla', { sel: isOri(prefs.scene), small: true, fs: 16, icon: 'orilla', act: () => chooseScene(isOri(prefs.oriLast) ? prefs.oriLast : 'orilla') });
+      button(412, 314, 184, 50, 'Playa 16K', { sel: prefs.scene === 'playa-16k', small: true, fs: 15, icon: 'orilla', act: () => chooseScene('playa-16k') });
+      button(600, 314, 184, 50, 'Cosmos', { sel: isCos(prefs.scene), small: true, fs: 16, act: () => chooseScene(isCos(prefs.cosLast) ? prefs.cosLast : 'cosmos-real') });
       button(36, 370, 184, 50, 'Espacio profundo', { sel: prefs.scene === 'espacio-profundo', small: true, fs: 14, act: () => chooseScene('espacio-profundo') });
       button(224, 370, 184, 50, 'Respiración estelar', { sel: prefs.scene === 'respiracion-estelar', small: true, fs: 14, act: () => chooseScene('respiracion-estelar') });
-      button(412, 370, 184, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 14, act: () => chooseScene('llega') });
-      button(600, 370, 184, 50, 'Cosmos', { sel: isCos(prefs.scene), small: true, fs: 16, act: () => chooseScene(isCos(prefs.cosLast) ? prefs.cosLast : 'cosmos-real') });
+      button(412, 370, 184, 50, 'Horizonte nocturno', { sel: prefs.scene === 'horizonte-nocturno', small: true, fs: 14, act: () => chooseScene('horizonte-nocturno') });
+      button(600, 370, 184, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 14, act: () => chooseScene('llega') });
       let yb = 428;
       if (prefs.scene === 'atravesar') {
         button(36, 428, 376, 46, 'Plaza', { sel: prefs.atravesarVar === 'plaza', small: true, act: () => chooseAtravesarVar('plaza') });
@@ -4261,4 +4476,4 @@ checkXR();
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
