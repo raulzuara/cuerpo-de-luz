@@ -10,12 +10,12 @@ const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'horizonte-nocturno', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'playa-16k', 'cosmos-real', 'cosmos-rt'];
+const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'horizonte-nocturno', 'aurora-cosmica', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'playa-16k', 'cosmos-real', 'cosmos-rt'];
 for (const _p of PAISAJES_16K) SCENES.push('paisaje:' + _p.slug);
 const isPaisaje16k = (id) => id === 'playa-16k' || (typeof id === 'string' && id.startsWith('paisaje:'));
 const ORI_IDS = ['orilla', 'orilla-real', 'orilla-rt'], COS_IDS = ['cosmos-real', 'cosmos-rt'];
 const isOri = (id) => ORI_IDS.includes(id), isCos = (id) => COS_IDS.includes(id);
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', 'horizonte-nocturno': 'Horizonte nocturno', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'playa-16k': 'Playa 16K', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', 'horizonte-nocturno': 'Horizonte nocturno', 'aurora-cosmica': 'Aurora cósmica', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'playa-16k': 'Playa 16K', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
 for (const _p of PAISAJES_16K) SCENE_NAMES['paisaje:' + _p.slug] = _p.name;
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
@@ -47,6 +47,7 @@ const fondo = params.get('fondo') || params.get('scene');
 if (fondo === 'expansion' || fondo === 'expansión') prefs.scene = 'expansion';
 else if (fondo === 'respiracion-estelar' || fondo === 'respiracion') prefs.scene = 'respiracion-estelar';
 else if (fondo === 'horizonte-nocturno' || fondo === 'horizonte' || fondo === 'espejo-estelar' || fondo === 'salar') prefs.scene = 'horizonte-nocturno';
+else if (fondo === 'aurora-cosmica' || fondo === 'aurora' || fondo === 'aurora-boreal') prefs.scene = 'aurora-cosmica';
 else if (fondo === 'espacio-profundo' || fondo === 'profundo' || fondo === 'universo-profundo') prefs.scene = 'espacio-profundo';
 else if (fondo === 'llega' || fondo === 'universo-llega' || fondo === 'llegando') prefs.scene = 'llega';
 else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
@@ -400,6 +401,9 @@ function sceneTargets(id, time) {
   } else if (id === 'horizonte-nocturno') {
     T.top.setRGB(0.0004, 0.0006, 0.0022); T.mid.setRGB(0.0012, 0.0018, 0.0055); T.bot.setRGB(0.0002, 0.0003, 0.0012);
     T.acc.setRGB(0.0008, 0.0012, 0.0032); T.star = 0; T.light = 0; T.dust = 0.0;
+  } else if (id === 'aurora-cosmica') {
+    T.top.setRGB(0.0003, 0.0005, 0.0018); T.mid.setRGB(0.0010, 0.0016, 0.0046); T.bot.setRGB(0.0002, 0.0003, 0.0010);
+    T.acc.setRGB(0.0006, 0.0012, 0.0024); T.star = 0; T.light = 0; T.dust = 0.0;
   } else if (id === 'llega') {
     T.top.setRGB(0.003, 0.004, 0.016); T.mid.setRGB(0.007, 0.008, 0.026); T.bot.setRGB(0.002, 0.002, 0.010);
     T.acc.setRGB(0.005, 0.002, 0.010); T.star = 0; T.light = 0; T.dust = 0.12;
@@ -1133,6 +1137,130 @@ function spawnHorMeteor() {
   horMetSt.t = 0; horMetSt.dur = 1.2 + Math.random() * 0.6; horMetSt.len = 2.8 + Math.random() * 2.2;
   horMetSt.active = true; horMetTop.line.visible = horMetRef.line.visible = true;
 }
+// ───────── Ronda 11 · Aurora cósmica (vista aditiva) ─────────
+const aurGrp = new THREE.Group(); aurGrp.visible = false; scene.add(aurGrp);
+const AUR_N = 2600, AUR_MIN = 6.0, AUR_MAX = 110;
+const aurU = { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uPx: { value: 1 } };
+const aurDome = new THREE.Mesh(new THREE.SphereGeometry(130, 32, 20), new THREE.ShaderMaterial({
+  uniforms: aurU, side: THREE.BackSide, depthWrite: false, depthTest: false, transparent: true,
+  vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: [
+    'uniform float uTime, uAlpha, uBright; varying vec3 vD;',
+    'float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }',
+    'void main(){ vec3 d = normalize(vD);',
+    ' vec3 col = mix(vec3(0.0010,0.0016,0.0046), vec3(0.0002,0.0003,0.0012), smoothstep(0.0, 0.6, d.y));',
+    ' col = mix(col, vec3(0.0003,0.0004,0.0010), smoothstep(0.0, -0.3, d.y));',
+    ' col += vec3(0.0020,0.0060,0.0055) * smoothstep(0.55, 0.0, abs(d.y - 0.35)) * 0.6;', // resplandor verdoso difuso muy tenue bajo las cortinas
+    ' col += vec3(0.010,0.016,0.030) * exp(-abs(d.y) * 22.0);', // neblina del horizonte lejana
+    ' col = col * uBright + (h(d*913.0 + uTime) - 0.5) / 255.0;',
+    ' gl_FragColor = vec4(max(col, 0.0), uAlpha); }',
+  ].join('\n'),
+}));
+aurDome.renderOrder = -96; aurDome.frustumCulled = false; aurGrp.add(aurDome);
+
+const aurStarGeo = (() => {
+  let s = 1103; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const pos = new Float32Array(AUR_N * 3), col = new Float32Array(AUR_N * 3), siz = new Float32Array(AUR_N), ph = new Float32Array(AUR_N);
+  let minD = Infinity;
+  for (let i = 0; i < AUR_N; i++) {
+    const u = rnd() * 2 - 1, y = -0.08 + Math.abs(u) * 1.08, az = rnd() * Math.PI * 2, rr = Math.sqrt(Math.max(0, 1 - y * y));
+    const dist = AUR_MIN + Math.pow(rnd(), 0.6) * (AUR_MAX - AUR_MIN);
+    pos[i * 3] = Math.cos(az) * rr * dist; pos[i * 3 + 1] = y * dist; pos[i * 3 + 2] = Math.sin(az) * rr * dist;
+    minD = Math.min(minD, Math.hypot(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
+    const t = rnd();
+    const c = t < 0.38 ? [0.72, 0.82, 1.0] : t < 0.8 ? [1.0, 0.95, 0.86] : [1.0, 0.86, 0.62]; // azul-blanco · blanco cálido · dorado pálido
+    col.set(c, i * 3);
+    const m = Math.pow(rnd(), 3.2); siz[i] = 1.4 + m * 3.6; ph[i] = rnd();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(siz, 1)); g.setAttribute('aPh', new THREE.BufferAttribute(ph, 1));
+  g.userData.minDist = minD; return g;
+})();
+const aurStarMat = new THREE.ShaderMaterial({
+  uniforms: aurU, depthWrite: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending,
+  vertexShader: [
+    'uniform float uTime, uPx; attribute vec3 aCol; attribute float aSize, aPh; varying vec3 vC; varying float vT;',
+    'void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;',
+    ' vT = 0.82 + 0.18 * sin(uTime * (0.12 + aPh * 0.22) + aPh * 6.2832);', // parpadeo muy lento
+    ' vC = aCol; gl_PointSize = clamp(aSize * uPx * (0.85 + 6.0 / max(-mv.z, 6.0)), 1.0, 9.0); }',
+  ].join('\n'),
+  fragmentShader: [
+    'uniform float uAlpha, uBright; varying vec3 vC; varying float vT;',
+    'void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;',
+    ' float a = exp(-d*d*12.0) + 0.22 * exp(-d*3.6);', // núcleo + halo físico suave
+    ' a *= smoothstep(1.0, 0.7, d) * vT * uAlpha * uBright * 0.85;',
+    ' gl_FragColor = vec4(vC, a); }',
+  ].join('\n'),
+});
+const aurStars = new THREE.Points(aurStarGeo, aurStarMat);
+aurStars.renderOrder = -91; aurStars.frustumCulled = false; aurGrp.add(aurStars);
+
+// Cortinas: 4 profundidades (paralaje estéreo real), arcos abiertos en la bóveda
+const AUR_LAYERS = [
+  { r: 18, y: 4.0, h: 8, t0: -0.35, tl: 1.9, seed: 1.3, gain: 0.85 },
+  { r: 28, y: 7.5, h: 11, t0: 1.9, tl: 2.3, seed: 4.7, gain: 0.95 },
+  { r: 40, y: 11, h: 14, t0: 3.6, tl: 2.6, seed: 8.1, gain: 1.0 },
+  { r: 55, y: 14, h: 12, t0: 5.0, tl: 2.4, seed: 12.9, gain: 0.8 },
+];
+const aurCurtainVS = [
+  'uniform float uTime, uSeed, uR; varying vec2 vUv;',
+  'void main(){ vUv = uv; vec3 p = position; float an = atan(p.z, p.x);',
+  ' float w = sin(an*3.0 + uTime*0.035 + uSeed)*0.07 + sin(an*7.0 - uTime*0.05 + uSeed*1.7)*0.025;', // ondulación orgánica ultra lenta
+  ' p.xz *= 1.0 + w; p.xz += vec2(cos(an), sin(an)) * uv.y * uR * 0.12;', // ligera inclinación hacia fuera arriba
+  ' gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0); }',
+].join('\n');
+const aurCurtainFS = [
+  'uniform float uTime, uAlpha, uBright, uSeed, uGain; varying vec2 vUv;',
+  'float h1(float x){ return fract(sin(x*127.1)*43758.5453); }',
+  'float n1(float x){ float i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f); return mix(h1(i), h1(i+1.0), f); }',
+  'void main(){ float x = vUv.x, y = vUv.y;',
+  ' float rays = n1(x*70.0 + uSeed*11.0 + uTime*0.012)*0.6 + n1(x*190.0 - uTime*0.018 + uSeed)*0.4;',
+  ' rays = 0.35 + 0.65 * rays * rays;', // estriaciones verticales suaves
+  ' float fold = 0.45 + 0.55 * n1(x*7.0 + uTime*0.008 + uSeed*3.0);',
+  ' float vert = smoothstep(0.0, 0.10, y) * exp(-y*1.9) * (1.0 - smoothstep(0.72, 1.0, y));',
+  ' float edge = smoothstep(0.0, 0.16, x) * smoothstep(1.0, 0.84, x);',
+  ' vec3 c = mix(vec3(0.10,0.85,0.52), vec3(0.08,0.62,0.68), smoothstep(0.04, 0.32, y));', // esmeralda → turquesa
+  ' c = mix(c, vec3(0.30,0.22,0.78), smoothstep(0.35, 0.95, y));', // → índigo / violeta etéreo
+  ' float a = vert * edge * rays * fold * uGain * uAlpha * uBright * 0.20;',
+  ' gl_FragColor = vec4(c, a); }',
+].join('\n');
+const aurCurtains = AUR_LAYERS.map((L) => {
+  const geo = new THREE.CylinderGeometry(L.r, L.r, L.h, 120, 1, true, L.t0, L.tl);
+  geo.translate(0, L.y + L.h / 2, 0);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: aurU.uTime, uAlpha: aurU.uAlpha, uBright: aurU.uBright, uSeed: { value: L.seed }, uGain: { value: L.gain }, uR: { value: L.r } },
+    vertexShader: aurCurtainVS, fragmentShader: aurCurtainFS,
+    side: THREE.DoubleSide, depthWrite: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending,
+  });
+  const m = new THREE.Mesh(geo, mat); m.renderOrder = -94; m.frustumCulled = false; aurGrp.add(m); return m;
+});
+// Anillo de neblina muy tenue y lejana en el horizonte
+const aurRing = new THREE.Mesh(new THREE.CylinderGeometry(95, 95, 10, 96, 1, true), new THREE.ShaderMaterial({
+  uniforms: aurU, side: THREE.BackSide, depthWrite: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending,
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: 'uniform float uAlpha, uBright; varying vec2 vUv; void main(){ float a = exp(-abs(vUv.y - 0.38) * 7.0) * 0.05 * uAlpha * uBright; gl_FragColor = vec4(0.30, 0.42, 0.62, a); }',
+}));
+aurRing.position.y = 1.5; aurRing.renderOrder = -95; aurRing.frustumCulled = false; aurGrp.add(aurRing);
+const aurState = { alpha: 0 };
+const auroraInfo = {
+  starCount: AUR_N, minStarDist: aurStarGeo.userData.minDist, curtainCount: aurCurtains.length,
+  minCurtainRadius: Math.min(...AUR_LAYERS.map(l => l.r)), curtainRadii: AUR_LAYERS.map(l => l.r),
+  get uBright() { return aurU.uBright.value; }, get alpha() { return aurState.alpha; }, get visible() { return aurGrp.visible; },
+};
+function updateAurora(dt, time) {
+  const want = prefs.scene === 'aurora-cosmica' ? 1 : 0;
+  aurState.alpha += (want - aurState.alpha) * (1 - Math.exp(-dt / 0.65));
+  if (aurState.alpha < 0.002 && !want) aurState.alpha = 0;
+  aurGrp.visible = aurState.alpha > 0.01;
+  if (!aurGrp.visible) return;
+  aurGrp.position.copy(head);
+  aurU.uTime.value = time; aurU.uAlpha.value = aurState.alpha;
+  aurU.uBright.value = prefs.brightness ?? 1;
+  aurU.uPx.value = renderer.getPixelRatio();
+}
+
+
 const horState = { alpha: 0, minDist: HOR_MIN, waterY: HOR_WATER_Y, starCount: HOR_N };
 function updateHorizonte(dt, time) {
   const want = prefs.scene === 'horizonte-nocturno' ? 1 : 0;
@@ -3378,6 +3506,7 @@ function update(dt, time) {
   if (typeof updateProfundo === 'function') updateProfundo(dt, time);
   if (typeof updateRespiracion === 'function') updateRespiracion(dt, time);
   if (typeof updateHorizonte === 'function') updateHorizonte(dt, time);
+  if (typeof updateAurora === 'function') updateAurora(dt, time);
   if (typeof updateLlega === 'function') updateLlega(dt, time);
   if (expOn) {
     expStars.position.copy(head); expNeb.position.copy(head);
@@ -3404,7 +3533,7 @@ function update(dt, time) {
   updateTorso(ex, pf * ori.body, br);
   const isPlayaPure = isPaisaje16k(prefs.scene);
   handPts.visible = corePts.visible = dustPts.visible = !isPlayaPure;
-  if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
+  if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno' || prefs.scene === 'aurora-cosmica') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
   if (isPlayaPure) { bodyPts.visible = bodyPtsM.visible = torso.visible = torsoM.visible = handPts.visible = handPtsM.visible = corePts.visible = corePtsM.visible = dustPts.visible = false; }
   corePf = pf * ori.body;
   updateBody(dt, time, ex);
@@ -3580,7 +3709,7 @@ const audio = (() => {
   }
 
   function sceneCosmicWeight(sc) {
-    if (sc === 'espacio-profundo' || sc === 'respiracion-estelar' || sc === 'horizonte-nocturno') return 1.0;
+    if (sc === 'espacio-profundo' || sc === 'respiracion-estelar' || sc === 'horizonte-nocturno' || sc === 'aurora-cosmica') return 1.0;
     if (sc === 'universo' || sc === 'expansion' || sc === 'llega' || sc === 'cosmos-real' || sc === 'cosmos-rt') return 0.75;
     if (sc === 'orilla' || sc === 'orilla-real' || sc === 'orilla-rt') return 0.30;
     return 0.45;
@@ -3639,7 +3768,7 @@ const audio = (() => {
     const tau = Math.max(0.08, finite(sec, 0.25));
     if (master) smooth(master.gain, bodyOn ? MASTER * vol * tAtt : 0, tau);
     if (bodyMix) {
-      const soften = cosmicOn && (prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno') ? 0.35 : 1.0;
+      const soften = cosmicOn && (prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno' || prefs.scene === 'aurora-cosmica') ? 0.35 : 1.0;
       smooth(bodyMix.gain, soften, 0.65);
     }
     if (cosmicMaster) smooth(cosmicMaster.gain, cState.master, cosmicOn ? 0.45 : 0.32);
@@ -4546,10 +4675,9 @@ const vrMenu = (() => {
       button(224, 314, 184, 50, 'Orilla', { sel: isOri(prefs.scene), small: true, fs: 16, icon: 'orilla', act: () => chooseScene(isOri(prefs.oriLast) ? prefs.oriLast : 'orilla') });
       button(412, 314, 184, 50, 'Playa 16K', { sel: prefs.scene === 'playa-16k', small: true, fs: 15, icon: 'orilla', act: () => chooseScene('playa-16k') });
       button(600, 314, 184, 50, 'Cosmos', { sel: isCos(prefs.scene), small: true, fs: 16, act: () => chooseScene(isCos(prefs.cosLast) ? prefs.cosLast : 'cosmos-real') });
-      button(36, 370, 184, 50, 'Espacio profundo', { sel: prefs.scene === 'espacio-profundo', small: true, fs: 14, act: () => chooseScene('espacio-profundo') });
-      button(224, 370, 184, 50, 'Respiración estelar', { sel: prefs.scene === 'respiracion-estelar', small: true, fs: 14, act: () => chooseScene('respiracion-estelar') });
-      button(412, 370, 184, 50, 'Horizonte nocturno', { sel: prefs.scene === 'horizonte-nocturno', small: true, fs: 14, act: () => chooseScene('horizonte-nocturno') });
-      button(600, 370, 184, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 14, act: () => chooseScene('llega') });
+      [['espacio-profundo', 'Espacio profundo'], ['respiracion-estelar', 'Resp. estelar'], ['horizonte-nocturno', 'Horizonte'], ['aurora-cosmica', 'Aurora cósmica'], ['llega', 'Universo llega']].forEach(([id, lb], k) => {
+        button(36 + k * 151, 370, 144, 50, lb, { sel: prefs.scene === id, small: true, fs: 14, act: () => chooseScene(id) });
+      });
       let yb = 428;
       if (prefs.scene === 'atravesar') {
         button(36, 428, 376, 46, 'Plaza', { sel: prefs.atravesarVar === 'plaza', small: true, act: () => chooseAtravesarVar('plaza') });
@@ -5202,4 +5330,5 @@ checkXR();
   if (initialTimerMin > 0) setSessionTimer(initialTimerMin);
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+
+window.__cuerpoLuz = { setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

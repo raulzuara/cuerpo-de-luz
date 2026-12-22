@@ -382,3 +382,36 @@ Implementar la hipótesis #1 de la Ronda 9: **Calibración rápida en VR de Bril
 1. **Preset personalizable «Mi favorito» guardado en `localStorage`**: botón de 1 toque en la pestaña *Sesión* (y panel 2D) para memorizar y relanzar la combinación personal exacta de Raúl (escena, ritmo respiratorio, sonido, presencia, temporizador, brillo y volumen).
 2. **Transición automática de presencia en los últimos minutos del temporizador**: opción suave para bajar de *Plena* a *Sutil* y a *Solo entorno* al acercarse el cierre armónico, profundizando la disolución final.
 3. **Nueva vista aditiva «Cúpula de aurora serena» o «Polvo de galaxia lejano»**: cielo nocturno estereoscópico con cintas de luz ultra lentas en el cenit y estrellas a > 5 m (cero partículas cerca de la cara), ampliando el catálogo espacial que más valor da a Raúl.
+
+---
+
+## Ronda 11 · 2026-12-22 21:21 CET
+
+### Decisión tomada
+Implementar la hipótesis #3 de la Ronda 10 como nueva vista espacial **100 % aditiva «Aurora cósmica» (`aurora-cosmica`)**: cielo negro profundo con estrellas de halo físico y cortinas de aurora estereoscópicas en la bóveda, sin tocar ninguna vista existente.
+
+### Cambios realizados
+- **Escena nueva (`main.js`, grupo `aurGrp` anclado a `head`, fundido de entrada/salida 0,65 s)**:
+  - Cúpula negra profunda (R 130 m) con resplandor verdoso difuso casi imperceptible bajo las cortinas, neblina de horizonte lejana y dithering anti-banding.
+  - **2600 estrellas** a **6–110 m** (mínimo medido 6,83 m; cero partículas cerca de la cara) con temperatura de color realista (azul-blanco 38 %, blanco cálido 42 %, dorado pálido 20 %), núcleo gaussiano + halo suave y parpadeo muy lento (0,12–0,34 rad/s) calculado en GPU.
+  - **4 cortinas de aurora** (`CylinderGeometry` abierta en arco) a radios **18 / 28 / 40 / 55 m** y alturas **+4 m a +26 m** → paralaje estéreo real en Quest. Shader GLSL propio y ligero (ruido 1D de valor, sin raymarching): estriaciones verticales (rayos de cortina), pliegues lentos, ondulación orgánica en el vértice ultra lenta, gradiente de altitud esmeralda → turquesa → índigo/violeta, bordes difuminados por los 4 lados, blending aditivo calibrado oscuro (×0,20).
+  - Anillo de neblina de horizonte muy tenue a 95 m.
+  - Todos los shaders con `uBright` (= `prefs.brightness`); cero asignaciones por frame en `updateAurora`.
+- **Integración**: `SCENES`/`SCENE_NAMES`, tema de fondo, URL `?fondo=aurora-cosmica` (alias `aurora`, `aurora-boreal`), silueta de torso oculta como en las demás vistas espaciales (las manos y presencia Plena/Sutil/Solo entorno siguen funcionando), paisaje sonoro cósmico con peso 1,0 y suavizado 0,35 igual que Horizonte nocturno, compatible con `sessionTimer`.
+- **Menú VR (pestaña Espacio)**: la fila `y=370` pasa de 4 a 5 botones de 144 px (Espacio profundo · Resp. estelar · Horizonte · **Aurora cósmica** · Universo llega).
+- **Panel 2D**: botón `data-scene="aurora-cosmica"` tras *Horizonte nocturno*.
+- **Hooks**: `window.__cuerpoLuz.auroraInfo` (`starCount`, `minStarDist`, `curtainCount`, `minCurtainRadius`, `curtainRadii`, `uBright`, `alpha`, `visible`), más `aurGrp`, `aurState`, `aurStarGeo`, `aurCurtains`, `updateAurora`.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: exit 0.
+- **Playwright-core 1.59.1 + Google Chrome headless (SwiftShader)**, servidor local efímero (cerrado): **0 pageerror, 0 console.error, gl.getError() = 0** en todas las cargas.
+- Panel 2D: `#gear` → `#panel.open`; clic en *Aurora cósmica* → escena activa, `aria-pressed="true"`, grupo visible.
+- `?fondo=aurora-cosmica`: `starCount 2600`, **`minStarDist 6.831 m`**, `curtainCount 4`, `minCurtainRadius 18`, alpha 0,999.
+- Brillo 0,6 / 1,2 → `uBright` de cortinas y estrellas 0,6 / 1,2.
+- Menú VR (`?menu3d=1`): **0 solapes y 0 botones fuera de 820×580** en 20 configuraciones (Personalizada y Guiada; pestañas guía/espacio/energía/paisajes/sesión; subestados respiración estelar, orilla, cosmos, atravesar, aurora; temporizador parado y en marcha). `vrMenu.press()` en *Aurora cósmica* cambia la escena; `toggle()` cierra y reabre.
+- Regresión: negro, universo, espacio-profundo, respiracion-estelar, horizonte-nocturno, playa-16k, orilla-real, cosmos-real → `gl.getError() = 0`, aurora oculta; `espacio-profundo` intacto (**4100 estrellas**).
+
+### Hipótesis de mayor valor para la Ronda 12
+1. **Preset «Mi favorito»** en `localStorage` (escena, ritmo, sonido, presencia, temporizador, brillo, volumen) en 1 toque.
+2. **Aurora que respira**: modular de forma casi imperceptible la intensidad de las cortinas con el ritmo respiratorio elegido (4-6 / 5-5 / 4-7-8), reutilizando la lógica de Respiración estelar.
+3. **Transición de presencia al final del temporizador** (Plena → Sutil → Solo entorno) para profundizar la disolución final.
