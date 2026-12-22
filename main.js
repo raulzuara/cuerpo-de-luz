@@ -519,26 +519,25 @@ void main() {
 
   vec3 band = normalize(vec3(0.35, 0.80, 0.50));
   float lat = dot(d, band);
-  float galCore = exp(-lat * lat * 15.0);
-  float galHalo = exp(-lat * lat * 3.8);
+  float galCore = exp(-lat * lat * 18.0);
+  float galHalo = exp(-lat * lat * 7.2);
 
   float drift = uTime * 0.0016 * uSpeed;
   float nBroad = fbm3(d * 2.9 + vec3(drift, -drift * 0.6, 0.0));
   float nFine = fbm2(d * 6.8 + vec3(2.4, -1.7, 3.1));
   float rift = smoothstep(0.42, 0.74, fbm2(d * 5.6 + vec3(4.3, -2.1, 1.9))) * exp(-lat * lat * 46.0);
 
-  float mw = galCore * smoothstep(0.24, 0.85, nBroad * 0.75 + nFine * 0.35) * (1.0 - rift * 0.72);
-  float neb = galHalo * smoothstep(0.46, 0.88, nBroad) * (0.55 + 0.45 * nFine);
-  float deepCloud = smoothstep(0.58, 0.92, fbm2(d * 2.2 + vec3(-3.1, 5.4, 1.8))) * 0.35;
+  float mw = galCore * smoothstep(0.30, 0.88, nBroad * 0.75 + nFine * 0.35) * (1.0 - rift * 0.76);
+  float neb = galHalo * smoothstep(0.54, 0.92, nBroad) * (0.50 + 0.50 * nFine);
 
-  vec3 cSapphire = vec3(0.048, 0.088, 0.205);
-  vec3 cIndigo   = vec3(0.105, 0.062, 0.195);
-  vec3 cWarmCore = vec3(0.175, 0.132, 0.095);
+  vec3 cSapphire = vec3(0.032, 0.056, 0.135);
+  vec3 cIndigo   = vec3(0.062, 0.038, 0.118);
+  vec3 cWarmCore = vec3(0.115, 0.086, 0.062);
 
-  float warmMask = smoothstep(0.52, 0.84, nFine) * exp(-lat * lat * 28.0);
-  vec3 col = cSapphire * (mw * 0.92 + deepCloud * 0.42)
-           + cIndigo * (neb * 0.62 + deepCloud * 0.30)
-           + cWarmCore * (mw * warmMask * 0.65);
+  float warmMask = smoothstep(0.54, 0.86, nFine) * exp(-lat * lat * 32.0);
+  vec3 col = cSapphire * (mw * 0.78)
+           + cIndigo * (neb * 0.46)
+           + cWarmCore * (mw * warmMask * 0.55);
 
   float breathe = 0.92 + 0.08 * sin(uTime * 0.085);
   col *= breathe * uAlpha * uBright;
@@ -1836,17 +1835,19 @@ const flMat = new THREE.ShaderMaterial({
   vertexShader: `attribute float aSize, aSeed, aAge; attribute vec3 aCol; uniform float uH, uPhase, uAlpha; uniform vec3 uTint; varying vec3 vC; varying float vA;
 void main(){
   float hold = 0.18;
-  float d = clamp((uPhase - hold * (0.35 + 0.65 * aSeed)) / max(0.001, 1.0 - hold * 0.35), 0.0, 1.0);
+  float startD = hold * (0.25 + 0.55 * aSeed);
+  float d = clamp((uPhase - startD) / max(0.001, 0.86 - startD), 0.0, 1.0);
   d = d * d * (3.0 - 2.0 * d);
   vec3 p = position;
   vec3 dir = vec3(position.x, position.y, 0.03) + vec3(sin(aSeed * 40.0), cos(aSeed * 31.0), sin(aSeed * 17.0) * 0.45) * 0.16;
-  p += dir * d * 1.2;
-  p.y += d * 0.07 * sin(aSeed * 8.0);
+  p += dir * d * 1.35;
+  p.y += d * 0.08 * sin(aSeed * 8.0);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float w = max(gl_Position.w, 0.1);
   gl_PointSize = clamp(aSize * (1.0 + d * 1.8) * projectionMatrix[1][1] * uH * 0.5 / w, 1.4, 26.0);
-  float fade = (1.0 - aAge) * (1.0 - smoothstep(0.55, 1.0, d)) * smoothstep(0.0, 0.06, uPhase);
+  float tail = 1.0 - smoothstep(0.74, 0.88, uPhase);
+  float fade = (1.0 - aAge) * (1.0 - smoothstep(0.45, 0.96, d)) * smoothstep(0.0, 0.06, uPhase) * tail;
   vA = uAlpha * fade; vC = aCol * uTint;
 }`,
   fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
@@ -1911,8 +1912,13 @@ const frases = {
     this.text = text; this.nPts = nPts;
   },
   place() {
-    const dist = 4.6, fx = -Math.sin(bodyYaw), fz = -Math.cos(bodyYaw);
-    fraseGrp.position.set(head.x + fx * dist, head.y + 0.28, head.z + fz * dist);
+    const dist = 4.6;
+    const look = new THREE.Vector3();
+    camera.getWorldDirection(look);
+    if (look.lengthSq() < 1e-4) look.set(-Math.sin(bodyYaw), 0, -Math.cos(bodyYaw));
+    look.y = clamp(look.y, -0.35, 0.45);
+    look.normalize();
+    fraseGrp.position.set(head.x + look.x * dist, head.y + 0.22 + look.y * dist, head.z + look.z * dist);
     fraseGrp.scale.setScalar(2.8);
   },
   startCurrent() {
@@ -1949,17 +1955,23 @@ function updateFrases(dt, time) {
     frases.startCurrent();
   }
   const u = clamp(frases.t / frases.dur, 0, 1);
+  const sCurve = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
   let pa = 0;
-  if (u < 0.06) pa = u / 0.06;
+  if (u < 0.06) pa = sCurve(u / 0.06);
   else if (u < 0.22) pa = 1;
-  else if (u < 0.55) pa = 1 - (u - 0.22) / 0.33;
+  else if (u < 0.50) pa = 1 - sCurve((u - 0.22) / 0.28);
+  const partEnv = 1 - sCurve((u - 0.76) / 0.12);
   const light = env.light > 0.5;
   flMat.uniforms.uTint.value.set(light ? 0x2a3870 : 0xffffff);
   fpMat.color.set(light ? 0x2a3870 : 0xffffff);
   fpMat.opacity = pa * frases.fade * (light ? 0.88 : 0.94);
-  fpGlow.material.opacity = (0.2 + 0.18 * pa) * (1 - Math.max(0, u - 0.28) / 0.72) * frases.fade * (light ? 0.35 : 1);
+  fpGlow.material.opacity = 0.30 * pa * pa * frases.fade * (light ? 0.35 : 1);
+  fpMesh.visible = fpMat.opacity > 0.002;
+  fpGlow.visible = fpGlow.material.opacity > 0.002;
   flMat.uniforms.uPhase.value = u;
-  flMat.uniforms.uAlpha.value = frases.fade * (light ? 0.65 : 1);
+  const flA = frases.fade * partEnv * (light ? 0.65 : 1);
+  flMat.uniforms.uAlpha.value = flA;
+  flPts.visible = flA > 0.002 && u < 0.89;
   fraseGrp.quaternion.copy(camera.quaternion);
 }
 
@@ -3337,7 +3349,7 @@ const vrMenu = (() => {
     tg.fillStyle = 'rgba(0,0,0,0.35)'; tg.fillText(l, 129, 34); tg.fillStyle = 'rgba(255,255,255,0.92)'; tg.fillText(l, 128, 32);
     ttex.needsUpdate = true;
   }
-  let open = false, tab = gOn ? 'guia' : 'espacio', btns = [], need = true, fade = 0, idle = 0, wasP = false, t0 = 0, orbA = 0, orbHot = 0, palmOn = false, orbHold = 0, lastToggleMs = 0;
+  let open = false, tab = gOn ? 'guia' : 'espacio', btns = [], need = true, fade = 0, idle = 0, wasP = false, t0 = 0, orbA = 0, orbHot = 0, palmOn = false, orbHold = 0, lastToggleMs = 0, lastPressMs = 0, lastPressIdx = -1;
   let hover = [-1, -1], prevHover = '';
   const pokeZ = [1, 1], pokeDwell = [0, 0], pokeArmed = [true, true], panelCd = [0, 0], prevBtn = {};
   const orbPos = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _h = new THREE.Vector3(), _l = new THREE.Vector3(), _tip = new THREE.Vector3();
@@ -3545,10 +3557,14 @@ const vrMenu = (() => {
     pulseHaptics(0.28, 35);
     return true;
   }
-  function press(i) {
-    const b = btns[i]; if (!b || b.disabled || !b.act) return;
+  function press(i, minGapMs = 260) {
+    const b = btns[i]; if (!b || b.disabled || !b.act) return false;
+    const now = performance.now();
+    if (minGapMs > 0 && i === lastPressIdx && now - lastPressMs < minGapMs) return false;
+    lastPressMs = now; lastPressIdx = i;
     idle = 0; b.act(); need = true;
     pulseHaptics(0.25, 30);
+    return true;
   }
   function btnAt(px, py) {
     for (let i = 0; i < btns.length; i++) { const b = btns[i]; if (b.act && !b.disabled && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return i; }

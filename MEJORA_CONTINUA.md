@@ -70,3 +70,20 @@ Crear la nueva vista aditiva **«Respiración estelar»** (`respiracion-estelar`
 ### Idea de herramienta/recurso externo
 - Meta Quest Developer Hub / OVR Metrics Tool para medir fps y GPU reales en las gafas en lugar de SwiftShader.
 
+---
+
+## Feedback directo de Raúl en gafas VR · 2026-12-22 16:42 CET (aplicado inmediatamente)
+
+### Lo que reportó Raúl tras probar en Meta Quest
+1. **Botón inferior del menú VR atascado (no se podía desactivar):** al pellizcar los botones toggle inferiores («Frases de luz», «Manos que se deshacen», «La membrana»), se quedaban encendidos y no se podían quitar.
+   - **Causa raíz:** Meta Quest dispara `selectstart` (controller) y `pinchstart` (hand) en el mismo gesto (~1 ms de diferencia); `vrMenu.toggle()` tenía deduplicación pero `vrMenu.press(i)` no, ejecutando el toggle dos veces seguidas.
+   - **Arreglo:** deduplicación de `260 ms` por botón directamente en `vrMenu.press(i)`.
+2. **Frases de luz sin difuminar del todo en el cielo:** las letras quedaban parcialmente visibles al final de su ciclo en vez de desaparecer por completo, y conviene que aparezcan hacia donde miras.
+   - **Causa raíz:** `fpGlow.material.opacity` mantenía un piso `0.2` en `AdditiveBlending` hasta `u = 1.0`, y el shader `flMat` dejaba ~65 % de partículas sin llegar a `alpha = 0` antes del salto a la frase siguiente.
+   - **Arreglo:** curva `smoothstep` a `0.0` exacto para letras y halo en `u = 0.50`, disolución completa del 100 % de partículas en `u = 0.88` con `visible = false` al bajar de `0.002`, y posicionamiento inicial (`frases.place()`) orientado hacia `camera.getWorldDirection`.
+3. **«Un alrededor» en «Espacio profundo»:** Raúl valoró muy bien el espacio negro con las estrellas a distancia, pero notó un leve halo alrededor.
+   - **Causa raíz doble:** (a) «La membrana» podía quedar activada sin poder quitarse por el bug #1; (b) la bruma ambiental `deepCloud` de `profDomeMat` iluminaba sutilmente todo el cielo de 360°.
+   - **Arreglo:** eliminada la bruma global `deepCloud`, ceñida la Vía Láctea (`galHalo`) y suavizada un ~40 % la intensidad para conservar negro espacial puro fuera de la banda galáctica.
+4. **Idea de Raúl — Playa en 8K real («Orilla realista»):** pidió llevar la foto HDRI de la playa a 8K porque en 2K aún se veía blanda en gafas.
+   - **Implementado:** descargado el panorama master CC0 nativo `8192 × 4096` de «Secluded Beach» (Poly Haven) como `assets/orilla_cielo_8k.jpg` (con respaldo `assets/orilla_cielo_4k.jpg`) e integrada carga progresiva instantánea en `realismo.js`: muestra `2k` al instante y actualiza automáticamente a `8k` (con mipmaps + anisotropía) si `maxTextureSize >= 8192` (Quest 2/3/Pro), o `4k` si el límite es `4096`.
+   - **Nota para siguientes rondas del bucle:** vigilar nitidez de la arena/agua frente al cielo 8K en `orilla-real` y priorizar siempre negro puro y limpieza visual en «Espacio profundo».

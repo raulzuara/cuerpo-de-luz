@@ -48,6 +48,7 @@ export function initRealismo(ctx) {
       undefined, () => { console.warn('[realismo] no se pudo cargar', name); });
     const t = rec.t;
     if (kind === 'pano') { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; }
+    else if (kind === 'pano-hi') { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = maxAniso; }
     else if (kind === 'tile') { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; }
     else if (kind === 'planet') { t.wrapS = THREE.RepeatWrapping; t.anisotropy = maxAniso; }
     else { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
@@ -63,6 +64,7 @@ export function initRealismo(ctx) {
   const uInvM = { value: new THREE.Matrix4() }, uOff = { value: new THREE.Vector2() }, uReady = { value: 0 }, uSkyFade = { value: 1 };
   const uSun = { value: SUN };
   const anchor = new THREE.Vector2();
+  const maxTexSize = (renderer.capabilities && renderer.capabilities.maxTextureSize) || 4096;
   function loadOri(rt) {
     if (oriR.requested) return; oriR.requested = true;
     const parts = ['orilla_cielo_2k.jpg', 'arena_color.jpg', 'arena_normal.jpg', 'agua_normal.jpg'];
@@ -71,6 +73,14 @@ export function initRealismo(ctx) {
     uSandC.value = tex(parts[1], 'tile', done);
     uSandN.value = tex(parts[2], 'tile', done);
     uWaterN.value = tex(parts[3], 'tile', done);
+    // Mejora progresiva a cielo 8K (8192x4096) si la GPU/visor lo soporta, o 4K en equipos con límite 4096
+    const hiName = maxTexSize >= 8192 ? 'orilla_cielo_8k.jpg' : maxTexSize >= 4096 ? 'orilla_cielo_4k.jpg' : null;
+    if (hiName) {
+      tex(hiName, 'pano-hi', (tHi) => {
+        uSkyT.value = tHi;
+        oriR.skyRes = maxTexSize >= 8192 ? '8k' : '4k';
+      });
+    }
   }
   // cielo de la foto (solo «realista»; el de «rayos» va dentro del propio trazado)
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(170, 48, 24), new THREE.ShaderMaterial({
