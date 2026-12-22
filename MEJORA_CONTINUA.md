@@ -447,3 +447,40 @@ Implementar la hipótesis #1 de la Ronda 11: **Preset personalizable «Mi favori
 1. **Aurora que respira**: modular de forma muy suave y orgánica la luminosidad y ondulación de las cortinas de *Aurora cósmica* con el ritmo respiratorio activo (`4-6` / `5-5` / `4-7-8`), con botón opcional para activarlo sin alterar la versión serena por defecto.
 2. **Transición automática de presencia al final del temporizador**: opción suave para bajar de *Plena* → *Sutil* en los últimos minutos y a *Solo entorno* en el cierre armónico, profundizando la disolución final.
 3. **Nueva vista aditiva «Nebulosa lejana» o «Cúpula de polvo galáctico»**: nube volumétrica muy sutil con paralaje estéreo a 15–90 m y estrellas lejanas (> 6 m) para ampliar las vistas negras profundas.
+
+---
+
+## Ronda 13 · 2026-12-22 22:20 CET
+
+### Decisión tomada
+Implementar la hipótesis #1 de mayor valor experiencial para la vista *Aurora cósmica*: **«Aurora que respira»** — modulación orgánica, estereoscópica y opcional de las 4 cortinas de aurora, el halo cenital, el horizonte y el paisaje sonoro cósmico al compás del ritmo respiratorio fisiológico activo (`4-6`, `5-5` o `4-7-8`), con **háptica VR suave opcional** y persistencia completa en `localStorage`, URL y **Mi favorito**, manteniendo al 100 % intacta la versión serena por defecto (`auroraResp: false`).
+
+### Cambios realizados
+- **Shaders orgánicos de Aurora (`main.js`)**:
+  - Añadidos uniforms `uBreath` y `uBreathMix` a `aurU`, `aurCurtains` (4 profundidades a 18–55 m), `aurDome` y `aurRing`.
+  - Cuando `auroraResp` está apagado, `uBreathMix === 0` y la vista es bit a bit idéntica a la Ronda 11.
+  - Al activarse, `aurState.breathMix` interpola con suavidad exponencial (`~1,1 s`, sin saltos): las cortinas se elevan ligeramente en apogeo de inhalación (`+1,15 m` en la cresta, siempre a `18–55 m` de radio), modulan su luminosidad (`0,72×–1,28×`) y enriquecen suavemente el matiz esmeralda/turquesa al inhalar, mientras las 2600 estrellas permanecen serenas a `≥ 6,83 m`.
+- **Motor respiratorio, sonido cósmico y háptica VR compartidos (`main.js`)**:
+  - `updateRespiracion` avanza la curva fisiológica C¹ y dispara `pulseRespHaptics` también cuando `aurora-cosmica` tiene `auroraResp` activo, manteniendo `respGrp.visible === false` (sin mezclar nunca la geometría de *Respiración estelar*).
+  - `audio.update` sincroniza el filtro y ganancia del *Paisaje cósmico* con `Math.max(respState.alpha, aurState.alpha * aurState.breathMix)`.
+- **Menú VR, Panel 2D, URL y Mi favorito (`main.js`, `index.html`)**:
+  - Nueva fila contextual en la pestaña *Espacio* de `vrMenu` para `aurora-cosmica` (`y = 428`, 4 botones: `Respira`, `4-6 · Relajante`, `5-5 · Coherencia`, `4-7-8 · Descanso`): tocar cualquier ritmo activa `Respira` y selecciona el compás en 1 toque.
+  - Nuevo bloque contextual `#sec-aurora` (*Serena* / *Sincronizada*) en el panel 2D; al activar *Sincronizada* se muestra `#sec-resp` para elegir ritmo y háptica.
+  - Soportados `?auroraResp=on|off`, persistencia en `localStorage` y guardado/restauración en **Mi favorito** (`favoritePreset.auroraResp`).
+  - Expuestos `chooseAuroraResp` y `auroraInfo.{breathEnabled, breathMix, breath, rhythm, stage}` en `window.__cuerpoLuz`.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: OK.
+- **Playwright + Google Chrome headless WebGL**:
+  - `0 pageerror`, `0 console.error`, `gl.getError() === 0`.
+  - Estado por defecto (`?fondo=aurora-cosmica`): `auroraResp: false`, `breathMix: 0`, **2600 estrellas** (`minStarDist: 6,83 m`), **4 cortinas** (`minCurtainRadius: 18 m`), `respGrpVisible: false`.
+  - Panel 2D: `#gear` abre `#panel.open`, `#sec-aurora` visible; al elegir *Sincronizada*, se revela `#sec-resp`, `breathMix` sube suavemente a `1`, `breath` oscila `0..1` en ritmo `5-5` sin fugas de `respGrp`.
+  - Menú VR (`?menu3d=1`): **30 botones, 0 solapes y 0 fuera de 820×580** tanto en modo *Serena* como *Respira*; pulsación directa `vrMenu.press()` verificada en `5-5 · Coherencia` y `Respira`; cierre limpio.
+  - Háptica VR simulada en `4-7-8`: dispara los 3 pulsos fisiológicos (`0,16 / 90 ms`, `0,05 / 40 ms`, `0,08 / 65 ms`) en un ciclo completo.
+  - Persistencia: **Mi favorito** guarda y restaura `auroraResp: true` + `4-7-8`; URL `?fondo=aurora-cosmica&auroraResp=on&ritmo=4-7-8` arranca directamente sincronizada.
+  - Barrido de regresión (`negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `playa-16k`): `gl.getError() === 0` en todas.
+
+### Hipótesis de mayor valor para la Ronda 14
+1. **Nueva vista aditiva «Nebulosa lejana» / «Cúpula de polvo galáctico»**: nube volumétrica de polvo interestelar en 3 capas estereoscópicas lejanas (18–85 m) sobre cielo negro profundo con estrellas ≥ 6,5 m, ampliando las vistas nocturnas contemplativas.
+2. **Transición automática de presencia al final del temporizador**: opción suave para bajar de *Plena* → *Sutil* en los últimos 2 minutos y a *Solo entorno* en el cierre armónico, profundizando la disolución final.
+3. **Ajuste rápido de densidad estelar (− / +) en VR**: permitir afinar la densidad del cielo desde las gafas junto a brillo y volumen para equilibrar pureza visual y calma en *Espacio profundo*, *Horizonte nocturno* y *Aurora cósmica*.

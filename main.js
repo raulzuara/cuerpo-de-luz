@@ -27,7 +27,7 @@ const RESP_RHYTHMS = {
   '4-7-8': { id: '4-7-8', label: '4-7-8 · Descanso', inhale: 4, hold: 7, exhale: 8, period: 19 },
 };
 const RESP_RHYTHM_IDS = ['4-6', '5-5', '4-7-8'];
-const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, paisajeCosmico: false, respRitmo: '4-6', respHaptica: true, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza', orillaMin: 7, membrana: false };
+const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, paisajeCosmico: false, respRitmo: '4-6', respHaptica: true, auroraResp: false, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza', orillaMin: 7, membrana: false };
 try {
   const raw = JSON.parse(localStorage.getItem(STORE) || 'null');
   if (raw && typeof raw === 'object') { Object.assign(prefs, raw); if (raw.ver !== 2 && prefs.mode === 'auto') prefs.mode = '0'; }  // nada rota solo por defecto
@@ -72,6 +72,8 @@ if (!RESP_RHYTHM_IDS.includes(prefs.respRitmo)) prefs.respRitmo = '4-6';
 { const rp = params.get('ritmo'); if (RESP_RHYTHM_IDS.includes(rp)) prefs.respRitmo = rp; }
 prefs.respHaptica = prefs.respHaptica !== false && prefs.respHaptica !== 'off' && prefs.respHaptica !== 0;
 { const hp = params.get('haptica'); if (hp === '0' || hp === 'off') prefs.respHaptica = false; if (hp === '1' || hp === 'on') prefs.respHaptica = true; }
+prefs.auroraResp = prefs.auroraResp === true || prefs.auroraResp === 'on' || prefs.auroraResp === 1;
+{ const arp = params.get('auroraResp') || params.get('aurora_resp'); if (arp === '0' || arp === 'off') prefs.auroraResp = false; if (arp === '1' || arp === 'on') prefs.auroraResp = true; }
 if (COLOR_IDS.includes(params.get('color'))) prefs.color = params.get('color');
 if (params.get('trunk') === '0') prefs.trunk = false;
 if (params.get('frases') === '0' || params.get('frases') === 'off') prefs.frasesOn = false;
@@ -141,6 +143,7 @@ function sanitizeFavorite(raw) {
   const pr = PRESENCIA_IDS.includes(raw.presencia) ? raw.presencia : 'plena';
   const rr = RESP_RHYTHM_IDS.includes(raw.respRitmo) ? raw.respRitmo : '4-6';
   const rh = raw.respHaptica !== false;
+  const ar = raw.auroraResp === true;
   const pc = !!raw.paisajeCosmico;
   const sn = pc ? true : (raw.sound !== false);
   const brRaw = Number.isFinite(+raw.brightness) ? +raw.brightness : 1;
@@ -150,7 +153,7 @@ function sanitizeFavorite(raw) {
   const tmRaw = parseInt(raw.timer, 10);
   const tm = SESSION_TIMER_MINS.includes(tmRaw) ? tmRaw : 0;
   const savedAt = typeof raw.savedAt === 'string' ? raw.savedAt : null;
-  return { id: FAVORITE_PRESET_ID, scene: sc, presencia: pr, respRitmo: rr, respHaptica: rh, paisajeCosmico: pc, sound: sn, brightness: br, volume: vol, timer: tm, savedAt };
+  return { id: FAVORITE_PRESET_ID, scene: sc, presencia: pr, respRitmo: rr, respHaptica: rh, auroraResp: ar, paisajeCosmico: pc, sound: sn, brightness: br, volume: vol, timer: tm, savedAt };
 }
 function loadFavoritePreset() {
   try { return sanitizeFavorite(JSON.parse(localStorage.getItem(FAV_STORE) || 'null')); } catch (e) { return null; }
@@ -974,7 +977,9 @@ function respRemapPhase(oldPh, oldId, newId) {
   return nRi + nRh + exF * nRe;
 }
 function pulseRespHaptics(stage, time) {
-  if (!prefs.respHaptica || prefs.scene !== 'respiracion-estelar' || respState.alpha < 0.5) return;
+  const inResp = prefs.scene === 'respiracion-estelar' && respState.alpha >= 0.5;
+  const inAur = prefs.scene === 'aurora-cosmica' && prefs.auroraResp && typeof aurState !== 'undefined' && aurState.alpha >= 0.5 && aurState.breathMix >= 0.35;
+  if (!prefs.respHaptica || (!inResp && !inAur)) return;
   const cfg = stage === 'inhale' ? { intensity: 0.16, duration: 90 }
     : stage === 'exhale' ? { intensity: 0.08, duration: 65 }
     : stage === 'hold' ? { intensity: 0.05, duration: 40 } : null;
@@ -1002,11 +1007,12 @@ function pulseRespHaptics(stage, time) {
 }
 function updateRespiracion(dt, time) {
   const want = prefs.scene === 'respiracion-estelar' ? 1 : 0;
+  const auroraBreathOn = prefs.scene === 'aurora-cosmica' && prefs.auroraResp;
   respState.alpha += (want - respState.alpha) * Math.min(1, dt * 1.6);
-  if (respState.alpha < 0.002 && !want) { respState.alpha = 0; respState._prevStage = null; }
+  if (respState.alpha < 0.002 && !want) { respState.alpha = 0; if (!auroraBreathOn) respState._prevStage = null; }
   respState.hapticsEnabled = !!prefs.respHaptica;
   respGrp.visible = respState.alpha > 0.01;
-  if (!respGrp.visible) return;
+  if (!respGrp.visible && !auroraBreathOn) return;
   const r = RESP_RHYTHMS[prefs.respRitmo] || RESP_RHYTHMS['4-6'];
   respState.rhythm = r.id;
   respState.period = r.period;
@@ -1025,6 +1031,7 @@ function updateRespiracion(dt, time) {
     pulseRespHaptics(ev.stage, time);
   }
   respState._prevStage = ev.stage;
+  if (!respGrp.visible) return;
   respGrp.position.copy(head);
   respHalo.position.set(0, -1.5, 0);
   respU.uTime.value = time; respU.uAlpha.value = respState.alpha; respU.uBreath.value = respState.breath;
@@ -1205,17 +1212,18 @@ function spawnHorMeteor() {
 // ───────── Ronda 11 · Aurora cósmica (vista aditiva) ─────────
 const aurGrp = new THREE.Group(); aurGrp.visible = false; scene.add(aurGrp);
 const AUR_N = 2600, AUR_MIN = 6.0, AUR_MAX = 110;
-const aurU = { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uPx: { value: 1 } };
+const aurU = { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uPx: { value: 1 }, uBreath: { value: 0.5 }, uBreathMix: { value: 0 } };
 const aurDome = new THREE.Mesh(new THREE.SphereGeometry(130, 32, 20), new THREE.ShaderMaterial({
   uniforms: aurU, side: THREE.BackSide, depthWrite: false, depthTest: false, transparent: true,
   vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: [
-    'uniform float uTime, uAlpha, uBright; varying vec3 vD;',
+    'uniform float uTime, uAlpha, uBright, uBreath, uBreathMix; varying vec3 vD;',
     'float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }',
     'void main(){ vec3 d = normalize(vD);',
+    ' float b = (uBreath - 0.5) * 2.0 * uBreathMix;',
     ' vec3 col = mix(vec3(0.0010,0.0016,0.0046), vec3(0.0002,0.0003,0.0012), smoothstep(0.0, 0.6, d.y));',
     ' col = mix(col, vec3(0.0003,0.0004,0.0010), smoothstep(0.0, -0.3, d.y));',
-    ' col += vec3(0.0020,0.0060,0.0055) * smoothstep(0.55, 0.0, abs(d.y - 0.35)) * 0.6;', // resplandor verdoso difuso muy tenue bajo las cortinas
+    ' col += vec3(0.0020,0.0060,0.0055) * smoothstep(0.55, 0.0, abs(d.y - 0.35)) * 0.6 * (1.0 + 0.30 * b);', // resplandor verdoso difuso que respira si se activa
     ' col += vec3(0.010,0.016,0.030) * exp(-abs(d.y) * 22.0);', // neblina del horizonte lejana
     ' col = col * uBright + (h(d*913.0 + uTime) - 0.5) / 255.0;',
     ' gl_FragColor = vec4(max(col, 0.0), uAlpha); }',
@@ -1269,17 +1277,20 @@ const AUR_LAYERS = [
   { r: 55, y: 14, h: 12, t0: 5.0, tl: 2.4, seed: 12.9, gain: 0.8 },
 ];
 const aurCurtainVS = [
-  'uniform float uTime, uSeed, uR; varying vec2 vUv;',
+  'uniform float uTime, uSeed, uR, uBreath, uBreathMix; varying vec2 vUv;',
   'void main(){ vUv = uv; vec3 p = position; float an = atan(p.z, p.x);',
-  ' float w = sin(an*3.0 + uTime*0.035 + uSeed)*0.07 + sin(an*7.0 - uTime*0.05 + uSeed*1.7)*0.025;', // ondulación orgánica ultra lenta
-  ' p.xz *= 1.0 + w; p.xz += vec2(cos(an), sin(an)) * uv.y * uR * 0.12;', // ligera inclinación hacia fuera arriba
+  ' float b = (uBreath - 0.5) * 2.0 * uBreathMix;',
+  ' float w = (sin(an*3.0 + uTime*0.035 + uSeed)*0.07 + sin(an*7.0 - uTime*0.05 + uSeed*1.7)*0.025) * (1.0 + 0.18 * b);', // ondulación orgánica ultra lenta (+ pulso respiratorio suave)
+  ' p.y += uv.y * b * 1.15;', // ligera elevación al inhalar, descenso sereno al exhalar
+  ' p.xz *= 1.0 + w - 0.018 * b * uv.y; p.xz += vec2(cos(an), sin(an)) * uv.y * uR * 0.12;', // ligera inclinación hacia fuera arriba
   ' gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0); }',
 ].join('\n');
 const aurCurtainFS = [
-  'uniform float uTime, uAlpha, uBright, uSeed, uGain; varying vec2 vUv;',
+  'uniform float uTime, uAlpha, uBright, uSeed, uGain, uBreath, uBreathMix; varying vec2 vUv;',
   'float h1(float x){ return fract(sin(x*127.1)*43758.5453); }',
   'float n1(float x){ float i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f); return mix(h1(i), h1(i+1.0), f); }',
   'void main(){ float x = vUv.x, y = vUv.y;',
+  ' float b = (uBreath - 0.5) * 2.0 * uBreathMix;',
   ' float rays = n1(x*70.0 + uSeed*11.0 + uTime*0.012)*0.6 + n1(x*190.0 - uTime*0.018 + uSeed)*0.4;',
   ' rays = 0.35 + 0.65 * rays * rays;', // estriaciones verticales suaves
   ' float fold = 0.45 + 0.55 * n1(x*7.0 + uTime*0.008 + uSeed*3.0);',
@@ -1287,14 +1298,16 @@ const aurCurtainFS = [
   ' float edge = smoothstep(0.0, 0.16, x) * smoothstep(1.0, 0.84, x);',
   ' vec3 c = mix(vec3(0.10,0.85,0.52), vec3(0.08,0.62,0.68), smoothstep(0.04, 0.32, y));', // esmeralda → turquesa
   ' c = mix(c, vec3(0.30,0.22,0.78), smoothstep(0.35, 0.95, y));', // → índigo / violeta etéreo
-  ' float a = vert * edge * rays * fold * uGain * uAlpha * uBright * 0.20;',
+  ' c = mix(c, c * vec3(0.95, 1.12, 1.14) + vec3(0.02, 0.07, 0.06), max(0.0, b) * 0.45);', // matiz luminoso suave en apogeo de inhalación
+  ' float bLum = 1.0 + 0.28 * b;', // modulación respiratoria orgánica (0.72..1.28; 1.0 si apagado)
+  ' float a = vert * edge * rays * fold * uGain * uAlpha * uBright * bLum * 0.20;',
   ' gl_FragColor = vec4(c, a); }',
 ].join('\n');
 const aurCurtains = AUR_LAYERS.map((L) => {
   const geo = new THREE.CylinderGeometry(L.r, L.r, L.h, 120, 1, true, L.t0, L.tl);
   geo.translate(0, L.y + L.h / 2, 0);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: aurU.uTime, uAlpha: aurU.uAlpha, uBright: aurU.uBright, uSeed: { value: L.seed }, uGain: { value: L.gain }, uR: { value: L.r } },
+    uniforms: { uTime: aurU.uTime, uAlpha: aurU.uAlpha, uBright: aurU.uBright, uBreath: aurU.uBreath, uBreathMix: aurU.uBreathMix, uSeed: { value: L.seed }, uGain: { value: L.gain }, uR: { value: L.r } },
     vertexShader: aurCurtainVS, fragmentShader: aurCurtainFS,
     side: THREE.DoubleSide, depthWrite: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending,
   });
@@ -1304,24 +1317,33 @@ const aurCurtains = AUR_LAYERS.map((L) => {
 const aurRing = new THREE.Mesh(new THREE.CylinderGeometry(95, 95, 10, 96, 1, true), new THREE.ShaderMaterial({
   uniforms: aurU, side: THREE.BackSide, depthWrite: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending,
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: 'uniform float uAlpha, uBright; varying vec2 vUv; void main(){ float a = exp(-abs(vUv.y - 0.38) * 7.0) * 0.05 * uAlpha * uBright; gl_FragColor = vec4(0.30, 0.42, 0.62, a); }',
+  fragmentShader: 'uniform float uAlpha, uBright, uBreath, uBreathMix; varying vec2 vUv; void main(){ float b = (uBreath - 0.5) * 2.0 * uBreathMix; float a = exp(-abs(vUv.y - 0.38) * 7.0) * 0.05 * (1.0 + 0.22 * b) * uAlpha * uBright; gl_FragColor = vec4(0.30, 0.42, 0.62, a); }',
 }));
 aurRing.position.y = 1.5; aurRing.renderOrder = -95; aurRing.frustumCulled = false; aurGrp.add(aurRing);
-const aurState = { alpha: 0 };
+const aurState = { alpha: 0, breathMix: 0, breath: 0.5 };
 const auroraInfo = {
   starCount: AUR_N, minStarDist: aurStarGeo.userData.minDist, curtainCount: aurCurtains.length,
   minCurtainRadius: Math.min(...AUR_LAYERS.map(l => l.r)), curtainRadii: AUR_LAYERS.map(l => l.r),
   get uBright() { return aurU.uBright.value; }, get alpha() { return aurState.alpha; }, get visible() { return aurGrp.visible; },
+  get breathEnabled() { return !!prefs.auroraResp; }, get breathMix() { return aurState.breathMix; }, get breath() { return aurState.breath; },
+  get rhythm() { return respState.rhythm; }, get stage() { return respState.stage; },
 };
 function updateAurora(dt, time) {
   const want = prefs.scene === 'aurora-cosmica' ? 1 : 0;
   aurState.alpha += (want - aurState.alpha) * (1 - Math.exp(-dt / 0.65));
   if (aurState.alpha < 0.002 && !want) aurState.alpha = 0;
+  const wantB = (prefs.scene === 'aurora-cosmica' && prefs.auroraResp) ? 1 : 0;
+  aurState.breathMix += (wantB - aurState.breathMix) * (1 - Math.exp(-dt / 1.1));
+  if (aurState.breathMix < 0.002 && !wantB) aurState.breathMix = 0;
+  if (aurState.breathMix > 0.998 && wantB) aurState.breathMix = 1;
+  aurState.breath = (typeof respState !== 'undefined' && respState) ? respState.breath : 0.5;
   aurGrp.visible = aurState.alpha > 0.01;
   if (!aurGrp.visible) return;
   aurGrp.position.copy(head);
   aurU.uTime.value = time; aurU.uAlpha.value = aurState.alpha;
   aurU.uBright.value = prefs.brightness ?? 1;
+  aurU.uBreath.value = aurState.breath;
+  aurU.uBreathMix.value = aurState.breathMix;
   aurU.uPx.value = renderer.getPixelRatio();
 }
 
@@ -4050,7 +4072,9 @@ const audio = (() => {
 
       // Sincronización exacta con la curva respiratoria fisiológica en «Respiración estelar»
       const amb = 0.5 + 0.5 * Math.sin(t * 0.24);
-      const rw = (typeof respState !== 'undefined' && respState) ? clamp(finite(respState.alpha, 0), 0, 1) : 0;
+      const respRw = (typeof respState !== 'undefined' && respState) ? clamp(finite(respState.alpha, 0), 0, 1) : 0;
+      const aurRw = (typeof aurState !== 'undefined' && aurState) ? clamp(finite(aurState.alpha * aurState.breathMix, 0), 0, 1) : 0;
+      const rw = Math.max(respRw, aurRw);
       const rb = (typeof respState !== 'undefined' && respState) ? clamp(finite(respState.breath, 0), 0, 1) : amb;
 
       const holdShim = (typeof respState !== 'undefined' && respState && respState.stage === 'hold') ? Math.sin(t * 0.85) : 0;
@@ -4439,6 +4463,7 @@ function saveFavoritePreset() {
     presencia: typeof bodyPresence !== 'undefined' && bodyPresence ? bodyPresence.mode : 'plena',
     respRitmo: prefs.respRitmo,
     respHaptica: prefs.respHaptica,
+    auroraResp: prefs.auroraResp,
     paisajeCosmico: prefs.paisajeCosmico,
     sound: prefs.sound,
     brightness: prefs.brightness,
@@ -4481,6 +4506,7 @@ function applySessionPreset(id, opts) {
     activePreset = p.id;
     if (p.respRitmo) chooseRespRitmo(p.respRitmo);
     if (typeof p.respHaptica === 'boolean') chooseRespHaptica(p.respHaptica);
+    if (typeof p.auroraResp === 'boolean') chooseAuroraResp(p.auroraResp);
     chooseScene(p.scene);
     setBodyPresence(p.presencia, fromUrl);
     if (typeof p.brightness === 'number') {
@@ -4566,6 +4592,12 @@ function chooseRespRitmo(id) {
 function chooseRespHaptica(on) {
   prefs.respHaptica = !!on;
   if (typeof respState !== 'undefined' && respState) respState.hapticsEnabled = prefs.respHaptica;
+  savePrefs(); ui.sync(); vrMenu.dirty();
+}
+function chooseAuroraResp(on) {
+  prefs.auroraResp = !!on;
+  const ap = activePreset ? getPresetDef(activePreset) : null;
+  if (ap && typeof ap.auroraResp === 'boolean' && ap.auroraResp !== prefs.auroraResp) clearActivePreset();
   savePrefs(); ui.sync(); vrMenu.dirty();
 }
 function chooseMembrana(on) { prefs.membrana = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
@@ -4812,6 +4844,12 @@ const vrMenu = (() => {
         button(225, 428, 181, 46, '5-5 · Coherencia', { sel: prefs.respRitmo === '5-5', small: true, fs: 15, act: () => chooseRespRitmo('5-5') });
         button(414, 428, 181, 46, '4-7-8 · Descanso', { sel: prefs.respRitmo === '4-7-8', small: true, fs: 15, act: () => chooseRespRitmo('4-7-8') });
         button(603, 428, 181, 46, (prefs.respHaptica ? '✓ ' : '') + 'Háptica VR', { sel: prefs.respHaptica, small: true, fs: 15, act: () => chooseRespHaptica(!prefs.respHaptica) });
+        yb = 480;
+      } else if (prefs.scene === 'aurora-cosmica') {
+        button(36, 428, 181, 46, (prefs.auroraResp ? '✓ ' : '') + 'Respira', { sel: prefs.auroraResp, small: true, fs: 15, act: () => chooseAuroraResp(!prefs.auroraResp) });
+        button(225, 428, 181, 46, '4-6 · Relajante', { sel: prefs.auroraResp && prefs.respRitmo === '4-6', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('4-6'); } });
+        button(414, 428, 181, 46, '5-5 · Coherencia', { sel: prefs.auroraResp && prefs.respRitmo === '5-5', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('5-5'); } });
+        button(603, 428, 181, 46, '4-7-8 · Descanso', { sel: prefs.auroraResp && prefs.respRitmo === '4-7-8', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('4-7-8'); } });
         yb = 480;
       }
       text('OPCIONES · toca para encender o apagar', 38, yb + 8, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
@@ -5229,7 +5267,9 @@ const ui = (() => {
     setPressed($('opt-guia'), 'data-guia', prefs.guia);
     setPressed($('opt-lugar'), 'data-lugar', prefs.atravesarVar);
     showEl('sec-guia', gOn);
-    showEl('sec-resp', prefs.scene === 'respiracion-estelar');
+    showEl('sec-aurora', prefs.scene === 'aurora-cosmica');
+    { const oar = $('opt-aurora-resp'); if (oar) setPressed(oar, 'data-aurora-resp', prefs.auroraResp ? 'on' : 'off'); }
+    showEl('sec-resp', prefs.scene === 'respiracion-estelar' || (prefs.scene === 'aurora-cosmica' && prefs.auroraResp));
     { const orr = $('opt-resp-ritmo'); if (orr) setPressed(orr, 'data-ritmo', prefs.respRitmo); }
     { const orh = $('opt-resp-haptica'); if (orh) setPressed(orh, 'data-haptica', prefs.respHaptica ? 'on' : 'off'); }
     showEl('sec-atrav', prefs.scene === 'atravesar');
@@ -5344,6 +5384,7 @@ const ui = (() => {
   });
   const om = $('opt-manos'); if (om) om.addEventListener('click', (e) => { const b = e.target.closest('button[data-manos]'); if (b) chooseManos(b.getAttribute('data-manos') === 'on'); });
   const og = $('opt-guia'); if (og) og.addEventListener('click', (e) => { const b = e.target.closest('button[data-guia]'); if (b) chooseGuia(b.getAttribute('data-guia')); });
+  const oar = $('opt-aurora-resp'); if (oar) oar.addEventListener('click', (e) => { const b = e.target.closest('button[data-aurora-resp]'); if (b) chooseAuroraResp(b.getAttribute('data-aurora-resp') === 'on'); });
   const orr = $('opt-resp-ritmo'); if (orr) orr.addEventListener('click', (e) => { const b = e.target.closest('button[data-ritmo]'); if (b) chooseRespRitmo(b.getAttribute('data-ritmo')); });
   const orh = $('opt-resp-haptica'); if (orh) orh.addEventListener('click', (e) => { const b = e.target.closest('button[data-haptica]'); if (b) chooseRespHaptica(b.getAttribute('data-haptica') === 'on'); });
   const ol = $('opt-lugar'); if (ol) ol.addEventListener('click', (e) => { const b = e.target.closest('button[data-lugar]'); if (b) chooseAtravesarVar(b.getAttribute('data-lugar')); });
@@ -5468,4 +5509,4 @@ checkXR();
 }
 renderer.setAnimationLoop(frame);
 
-window.__cuerpoLuz = { setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
