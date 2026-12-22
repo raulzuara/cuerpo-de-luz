@@ -325,8 +325,8 @@ function sceneTargets(id, time) {
     T.top.setRGB(0.004, 0.006, 0.022); T.mid.setRGB(0.010, 0.010, 0.034); T.bot.setRGB(0.002, 0.002, 0.012);
     T.acc.setRGB(0.006, 0.003, 0.012); T.star = 1; T.light = 0; T.dust = 0.35;
   } else if (id === 'espacio-profundo') {
-    T.top.setRGB(0.002, 0.003, 0.011); T.mid.setRGB(0.005, 0.006, 0.018); T.bot.setRGB(0.001, 0.001, 0.006);
-    T.acc.setRGB(0.003, 0.002, 0.007); T.star = 0; T.light = 0; T.dust = 0.22;
+    T.top.setRGB(0.0015, 0.0022, 0.0085); T.mid.setRGB(0.0038, 0.0046, 0.014); T.bot.setRGB(0.0008, 0.0010, 0.0045);
+    T.acc.setRGB(0.002, 0.0015, 0.005); T.star = 0; T.light = 0; T.dust = 0.0;
   } else if (id === 'llega') {
     T.top.setRGB(0.003, 0.004, 0.016); T.mid.setRGB(0.007, 0.008, 0.026); T.bot.setRGB(0.002, 0.002, 0.010);
     T.acc.setRGB(0.005, 0.002, 0.010); T.star = 0; T.light = 0; T.dust = 0.12;
@@ -460,52 +460,152 @@ void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; 
 const stars = new THREE.Points(starGeo, starMat);
 stars.renderOrder = -90; stars.frustumCulled = false; stars.visible = false; scene.add(stars);
 /* Espacio profundo: vista nueva independiente de «Universo» (sin tocarla).
-   Elimina los puntos muy cercanos a la cara (mínimo 4,2 m), conserva todas las capas
-   intermedias y lejanas con paralaje real 3D, y sube la calidad óptica (PSF suave con
-   núcleo nítido, temperaturas estelares reales y velo galáctico muy sutil). */
+   Elimina todos los puntos cercanos a la cara (estrellas >= 4,2 m y sin polvo cercano),
+   añade una bóveda nebular procedural 3D sin saltos periféricos en VR (Vía Láctea con
+   bandas de polvo oscuro y nebulosas suaves), cúmulos estelares lejanos, estrellas fugaces
+   muy sutiles a 40 m y respuesta fina a Brillo, Densidad y Velocidad. */
 const profundoGrp = new THREE.Group();
 profundoGrp.visible = false;
 scene.add(profundoGrp);
-const PROF_N = 3400;
+
+// Bóveda galáctica y nebulosa volumétrica procedural (cero popping periférico en Quest)
+const profDomeMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uSpeed: { value: 1 } },
+  vertexShader: `varying vec3 vDir;
+void main(){
+  vDir = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+  fragmentShader: `precision mediump float;
+varying vec3 vDir;
+uniform float uTime, uAlpha, uBright, uSpeed;
+
+float h3(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float vnoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(h3(i + vec3(0,0,0)), h3(i + vec3(1,0,0)), f.x),
+        mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x),
+        mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y),
+    f.z
+  );
+}
+float fbm3(vec3 p) {
+  float v = 0.0, a = 0.5;
+  v += a * vnoise(p); p = p * 2.04 + vec3(13.1, 7.7, 5.3); a *= 0.5;
+  v += a * vnoise(p); p = p * 2.03 + vec3(3.7, 11.3, 9.1); a *= 0.5;
+  v += a * vnoise(p);
+  return v;
+}
+float fbm2(vec3 p) {
+  return 0.65 * vnoise(p) + 0.35 * vnoise(p * 2.15 + vec3(6.2, 4.1, 8.7));
+}
+void main() {
+  float ang = uTime * 0.0012 * uSpeed;
+  float ca = cos(ang), sa = sin(ang);
+  vec3 d = normalize(vDir);
+  d = vec3(d.x * ca - d.z * sa, d.y, d.x * sa + d.z * ca);
+
+  vec3 band = normalize(vec3(0.35, 0.80, 0.50));
+  float lat = dot(d, band);
+  float galCore = exp(-lat * lat * 15.0);
+  float galHalo = exp(-lat * lat * 3.8);
+
+  float drift = uTime * 0.0016 * uSpeed;
+  float nBroad = fbm3(d * 2.9 + vec3(drift, -drift * 0.6, 0.0));
+  float nFine = fbm2(d * 6.8 + vec3(2.4, -1.7, 3.1));
+  float rift = smoothstep(0.42, 0.74, fbm2(d * 5.6 + vec3(4.3, -2.1, 1.9))) * exp(-lat * lat * 46.0);
+
+  float mw = galCore * smoothstep(0.24, 0.85, nBroad * 0.75 + nFine * 0.35) * (1.0 - rift * 0.72);
+  float neb = galHalo * smoothstep(0.46, 0.88, nBroad) * (0.55 + 0.45 * nFine);
+  float deepCloud = smoothstep(0.58, 0.92, fbm2(d * 2.2 + vec3(-3.1, 5.4, 1.8))) * 0.35;
+
+  vec3 cSapphire = vec3(0.048, 0.088, 0.205);
+  vec3 cIndigo   = vec3(0.105, 0.062, 0.195);
+  vec3 cWarmCore = vec3(0.175, 0.132, 0.095);
+
+  float warmMask = smoothstep(0.52, 0.84, nFine) * exp(-lat * lat * 28.0);
+  vec3 col = cSapphire * (mw * 0.92 + deepCloud * 0.42)
+           + cIndigo * (neb * 0.62 + deepCloud * 0.30)
+           + cWarmCore * (mw * warmMask * 0.65);
+
+  float breathe = 0.92 + 0.08 * sin(uTime * 0.085);
+  col *= breathe * uAlpha * uBright;
+  col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  gl_FragColor = vec4(max(col, 0.0), 1.0);
+}`,
+  side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const profDome = new THREE.Mesh(new THREE.SphereGeometry(43, 32, 20), profDomeMat);
+profDome.renderOrder = -94; profDome.frustumCulled = false; profundoGrp.add(profDome);
+
+// Campo estelar profundo: 4 capas con paralaje real (>= 4,2 m) + 3 cúmulos estelares lejanos
+const PROF_N = 4100;
 const profGeo = new THREE.BufferGeometry();
 {
-  const P = new Float32Array(PROF_N * 3), Z = new Float32Array(PROF_N), S = new Float32Array(PROF_N), Cc = new Float32Array(PROF_N * 3), LY = new Float32Array(PROF_N), HR = new Float32Array(PROF_N);
+  const P = new Float32Array(PROF_N * 3), Z = new Float32Array(PROF_N), S = new Float32Array(PROF_N), Cc = new Float32Array(PROF_N * 3), LY = new Float32Array(PROF_N), HR = new Float32Array(PROF_N), RK = new Float32Array(PROF_N);
   const band = new THREE.Vector3(0.35, 0.8, 0.5).normalize();
   const u1 = new THREE.Vector3().crossVectors(band, new THREE.Vector3(0, 0, 1)).normalize(), u2 = new THREE.Vector3().crossVectors(band, u1);
   const hx = 0, hy = 1.55, hz = 0;
+  // 3 cúmulos estelares lejanos con carácter propio (Pléyades azulado, cúmulo globular blanco-marfil, cúmulo abierto cálido)
+  const clusters = [
+    { dir: new THREE.Vector3().copy(u1).multiplyScalar(0.86).addScaledVector(u2, 0.44).addScaledVector(band, 0.14).normalize(), dist: 28, spread: 0.055, tint: [0.76, 0.88, 1.00] },
+    { dir: new THREE.Vector3().copy(u1).multiplyScalar(-0.55).addScaledVector(u2, 0.81).addScaledVector(band, -0.09).normalize(), dist: 36, spread: 0.038, tint: [0.98, 0.96, 0.90] },
+    { dir: new THREE.Vector3().copy(u1).multiplyScalar(0.18).addScaledVector(u2, -0.96).addScaledVector(band, 0.18).normalize(), dist: 24, spread: 0.062, tint: [1.00, 0.88, 0.72] },
+  ];
   for (let i = 0; i < PROF_N; i++) {
-    let layer, dist;
-    if (i < 1330) { layer = 0; dist = 32 + rnd() * 20; }                  // ultra-lejos: bóveda nítida infinita
-    else if (i < 2430) { layer = 1; dist = 18 + rnd() * 14; }            // lejos: profundidad estelar
-    else if (i < 3080) { layer = 2; dist = 8.5 + rnd() * 9.5; }          // medio: perspectiva clara
-    else { layer = 3; const r0 = 4.2, r1 = 8.5; dist = Math.cbrt(r0 * r0 * r0 + rnd() * (r1 * r1 * r1 - r0 * r0 * r0)); } // medio-cerca cómodo (>= 4,2 m, nunca encima)
-    const d = new THREE.Vector3();
-    const bandProb = layer === 0 ? 0.42 : layer === 1 ? 0.34 : layer === 2 ? 0.22 : 0.10;
-    if (rnd() < bandProb) {
-      const a = rnd() * Math.PI * 2;
-      const spread = layer === 0 ? 0.12 : 0.16;
-      d.copy(u1).multiplyScalar(Math.cos(a)).addScaledVector(u2, Math.sin(a)).addScaledVector(band, randn() * spread);
-    } else {
-      d.set(randn(), randn(), randn());
+    let layer, dist, d = new THREE.Vector3(), clusterTint = null;
+    if (i < 1550) { layer = 0; dist = 32 + rnd() * 20; }                  // ultra-lejos: bóveda nítida infinita
+    else if (i < 2750) { layer = 1; dist = 18 + rnd() * 14; }            // lejos: profundidad estelar
+    else if (i < 3500) { layer = 2; dist = 8.5 + rnd() * 9.5; }          // medio: perspectiva clara
+    else if (i < 3860) { layer = 3; const r0 = 4.2, r1 = 8.5; dist = Math.cbrt(r0 * r0 * r0 + rnd() * (r1 * r1 * r1 - r0 * r0 * r0)); } // medio-cerca cómodo (>= 4,2 m, nunca encima)
+    else {
+      layer = 4;
+      const cl = clusters[(i - 3860) % clusters.length];
+      dist = cl.dist + randn() * 2.2;
+      d.copy(cl.dir).addScaledVector(new THREE.Vector3(randn(), randn(), randn()), cl.spread).normalize();
+      clusterTint = cl.tint;
     }
-    d.normalize();
-    const ox = layer >= 2 ? hx : 0, oy = layer >= 2 ? hy : 0, oz = layer >= 2 ? hz : 0;
+    if (layer < 4) {
+      const bandProb = layer === 0 ? 0.44 : layer === 1 ? 0.34 : layer === 2 ? 0.22 : 0.10;
+      if (rnd() < bandProb) {
+        const a = rnd() * Math.PI * 2;
+        const spread = layer === 0 ? 0.11 : 0.16;
+        d.copy(u1).multiplyScalar(Math.cos(a)).addScaledVector(u2, Math.sin(a)).addScaledVector(band, randn() * spread);
+      } else {
+        d.set(randn(), randn(), randn());
+      }
+      d.normalize();
+    }
+    const ox = (layer === 2 || layer === 3) ? hx : 0, oy = (layer === 2 || layer === 3) ? hy : 0, oz = (layer === 2 || layer === 3) ? hz : 0;
     P[i * 3] = ox + d.x * dist; P[i * 3 + 1] = oy + d.y * dist; P[i * 3 + 2] = oz + d.z * dist;
     LY[i] = layer === 3 ? 0.72 : layer === 2 ? 0.44 : layer === 1 ? 0.18 : 0.0;
-    const mag = Math.pow(rnd(), 3.6);                                     // distribución natural de magnitudes
+    const mag = Math.pow(rnd(), layer === 4 ? 2.8 : 3.6);                // distribución natural de magnitudes
     const hero = mag > 0.76 ? (mag - 0.76) / 0.24 : 0;
     HR[i] = hero;
-    if (layer === 3) Z[i] = (0.0022 + mag * 0.0046) * dist;              // tamaño delicado y bien proporcionado
-    else if (layer === 2) Z[i] = (0.0020 + mag * 0.0056) * dist;
-    else if (layer === 1) Z[i] = (0.0018 + mag * 0.0060) * dist;
-    else Z[i] = (0.0015 + mag * 0.0054) * dist;
+    if (layer === 3) Z[i] = (0.0021 + mag * 0.0044) * dist;              // tamaño delicado y bien proporcionado
+    else if (layer === 2) Z[i] = (0.0020 + mag * 0.0054) * dist;
+    else if (layer === 1) Z[i] = (0.0018 + mag * 0.0058) * dist;
+    else if (layer === 4) Z[i] = (0.0014 + mag * 0.0046) * dist;         // cúmulos: alfileres finos y brillantes
+    else Z[i] = (0.0015 + mag * 0.0052) * dist;
     S[i] = rnd();
+    RK[i] = rnd();                                                       // rango 0..1 para filtrar Densidad sin perder capas
     const tk = rnd();
-    const col = tk < 0.26 ? [0.72, 0.84, 1.00]                           // azul estelar (O/B)
+    const col = clusterTint
+      ? [clusterTint[0] * (0.92 + rnd() * 0.08), clusterTint[1] * (0.92 + rnd() * 0.08), clusterTint[2] * (0.92 + rnd() * 0.08)]
+      : tk < 0.26 ? [0.72, 0.84, 1.00]                                   // azul estelar (O/B)
       : tk < 0.60 ? [0.94, 0.97, 1.00]                                   // blanco puro (A/F)
       : tk < 0.86 ? [1.00, 0.95, 0.86]                                   // marfil cálido (G)
       : [1.00, 0.82, 0.64];                                              // ámbar suave (K)
-    const br = (0.48 + mag * 0.88 + rnd() * 0.22) * (layer === 3 ? 1.06 : layer === 2 ? 1.02 : layer === 1 ? 0.98 : 0.88);
+    const br = (0.48 + mag * 0.90 + rnd() * 0.22) * (layer === 3 ? 1.06 : layer === 2 ? 1.02 : layer === 4 ? 1.08 : layer === 1 ? 0.98 : 0.88);
     Cc[i * 3] = col[0] * br; Cc[i * 3 + 1] = col[1] * br; Cc[i * 3 + 2] = col[2] * br;
   }
   profGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
@@ -514,30 +614,34 @@ const profGeo = new THREE.BufferGeometry();
   profGeo.setAttribute('aCol', new THREE.BufferAttribute(Cc, 3));
   profGeo.setAttribute('aNear', new THREE.BufferAttribute(LY, 1));
   profGeo.setAttribute('aHero', new THREE.BufferAttribute(HR, 1));
+  profGeo.setAttribute('aRank', new THREE.BufferAttribute(RK, 1));
   profGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
 }
 const profMat = new THREE.ShaderMaterial({
-  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 } },
-  vertexShader: `attribute float aSize, aSeed, aNear, aHero; attribute vec3 aCol;
-uniform float uH, uTime, uAlpha;
+  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uDens: { value: 1 }, uSpeed: { value: 1 } },
+  vertexShader: `attribute float aSize, aSeed, aNear, aHero, aRank; attribute vec3 aCol;
+uniform float uH, uTime, uAlpha, uBright, uDens, uSpeed;
 varying vec3 vC; varying float vA; varying float vHero;
 void main(){
+  float keep = smoothstep(aRank - 0.04, aRank + 0.04, uDens);
+  if (keep < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vA = 0.0; vC = vec3(0.0); vHero = 0.0; return; }
   float near = aNear;
-  float ang = uTime * 0.0012 * mix(1.0, 0.15, near);
+  float tS = uTime * uSpeed;
+  float ang = tS * 0.0012 * mix(1.0, 0.15, near);
   float ca = cos(ang), sa = sin(ang);
   vec3 c = vec3(0.0, 1.55, 0.0);
   vec3 q = position - c;
   q = vec3(q.x * ca - q.z * sa, q.y, q.x * sa + q.z * ca);
   vec3 p = q + c;
   float breathe = 0.88 + 0.12 * sin(uTime * 0.11);
-  p += vec3(sin(uTime * 0.011 + aSeed * 40.0), sin(uTime * 0.009 + aSeed * 27.0), cos(uTime * 0.010 + aSeed * 33.0)) * mix(0.14, 0.05, near) * breathe;
+  p += vec3(sin(tS * 0.011 + aSeed * 40.0), sin(tS * 0.009 + aSeed * 27.0), cos(tS * 0.010 + aSeed * 33.0)) * mix(0.14, 0.05, near) * breathe;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float w = max(gl_Position.w, 0.1);
   float tw = 0.86 + 0.14 * sin(uTime * (0.35 + aSeed * 1.1) + aSeed * 62.0);
   float pxMin = mix(1.35, 2.2, near), pxMax = mix(9.5, 14.5, near) + aHero * 4.5;
   gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, pxMin, pxMax);
-  vA = uAlpha * tw * smoothstep(2.6, 4.2, w);
+  vA = uAlpha * uBright * keep * tw * smoothstep(2.6, 4.2, w);
   vC = aCol;
   vHero = aHero;
 }`,
@@ -563,67 +667,94 @@ void main(){
 const profStars = new THREE.Points(profGeo, profMat);
 profStars.renderOrder = -90; profStars.frustumCulled = false; profundoGrp.add(profStars);
 
-const PROF_NEB_N = 88;
-const profNebGeo = new THREE.BufferGeometry();
-{
-  const P = new Float32Array(PROF_NEB_N * 3), Z = new Float32Array(PROF_NEB_N), S = new Float32Array(PROF_NEB_N), Cc = new Float32Array(PROF_NEB_N * 3);
-  const band = new THREE.Vector3(0.35, 0.8, 0.5).normalize();
-  const u1 = new THREE.Vector3().crossVectors(band, new THREE.Vector3(0, 0, 1)).normalize(), u2 = new THREE.Vector3().crossVectors(band, u1);
-  for (let i = 0; i < PROF_NEB_N; i++) {
-    const a = rnd() * Math.PI * 2;
-    const d = new THREE.Vector3().copy(u1).multiplyScalar(Math.cos(a)).addScaledVector(u2, Math.sin(a)).addScaledVector(band, randn() * 0.19).normalize();
-    const dist = 36 + rnd() * 12;
-    P[i * 3] = d.x * dist; P[i * 3 + 1] = d.y * dist; P[i * 3 + 2] = d.z * dist;
-    Z[i] = 4.5 + rnd() * 6.5;
-    S[i] = rnd();
-    const tk = rnd();
-    const col = tk < 0.55 ? [0.16, 0.24, 0.46] : tk < 0.82 ? [0.24, 0.20, 0.40] : [0.30, 0.28, 0.36];
-    const br = 0.032 + rnd() * 0.042;
-    Cc[i * 3] = col[0] * br; Cc[i * 3 + 1] = col[1] * br; Cc[i * 3 + 2] = col[2] * br;
-  }
-  profNebGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  profNebGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
-  profNebGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
-  profNebGeo.setAttribute('aCol', new THREE.BufferAttribute(Cc, 3));
-  profNebGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
-}
-const profNebMat = new THREE.ShaderMaterial({
-  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 } },
-  vertexShader: `attribute float aSize, aSeed; attribute vec3 aCol; uniform float uH, uTime, uAlpha; varying vec3 vC; varying float vA;
+// Estrellas fugaces lejanas y serenas (1 trazo muy suave cada ~18–28 s a ~41 m)
+const profMeteorGeo = new THREE.BufferGeometry();
+const profMeteorPos = new Float32Array(2 * 3);
+const profMeteorProg = new Float32Array([0, 1]);
+profMeteorGeo.setAttribute('position', new THREE.BufferAttribute(profMeteorPos, 3));
+profMeteorGeo.setAttribute('aProg', new THREE.BufferAttribute(profMeteorProg, 1));
+profMeteorGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+const profMeteorMat = new THREE.ShaderMaterial({
+  uniforms: { uAlpha: { value: 0 } },
+  vertexShader: `attribute float aProg; varying float vP;
+void main(){ vP = aProg; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `precision mediump float; uniform float uAlpha; varying float vP;
 void main(){
-  float ang = uTime * 0.0012;
-  float ca = cos(ang), sa = sin(ang);
-  vec3 p = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca);
-  vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  gl_Position = projectionMatrix * mv;
-  float w = max(gl_Position.w, 0.1);
-  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, 18.0, 260.0);
-  vA = uAlpha * (0.88 + 0.12 * sin(uTime * 0.08 + aSeed * 25.0));
-  vC = aCol;
-}`,
-  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
-void main(){
-  vec2 u = (gl_PointCoord - 0.5) * 2.0;
-  float r2 = dot(u, u);
-  if (r2 > 1.0) discard;
-  float a = exp(-r2 * 3.4) * smoothstep(1.0, 0.65, sqrt(r2));
-  gl_FragColor = vec4(vC * a * vA, 1.0);
+  float a = pow(vP, 2.2) * uAlpha;
+  vec3 c = mix(vec3(0.55, 0.72, 1.0), vec3(0.98, 0.99, 1.0), vP * vP);
+  gl_FragColor = vec4(c * a, 1.0);
 }`,
   transparent: true, depthTest: false, depthWrite: false,
   blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
 });
-const profNeb = new THREE.Points(profNebGeo, profNebMat);
-profNeb.renderOrder = -92; profNeb.frustumCulled = false; profundoGrp.add(profNeb);
+const profMeteor = new THREE.Line(profMeteorGeo, profMeteorMat);
+profMeteor.renderOrder = -89; profMeteor.frustumCulled = false; profMeteor.visible = false; profundoGrp.add(profMeteor);
+const profMeteorSt = { active: false, t: 0, dur: 1.8, next: 9, p0: new THREE.Vector3(), dir: new THREE.Vector3(), len: 3.4, span: 11.5 };
+function spawnProfMeteor() {
+  const th = rnd() * Math.PI * 2;
+  const el = 0.14 + rnd() * 0.95; // por encima del horizonte, nunca molesta
+  const dist = 39 + rnd() * 6;
+  const n = new THREE.Vector3(Math.cos(th) * Math.cos(el), Math.sin(el), Math.sin(th) * Math.cos(el)).normalize();
+  const up = Math.abs(n.y) > 0.92 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const t1 = new THREE.Vector3().crossVectors(up, n).normalize();
+  const t2 = new THREE.Vector3().crossVectors(n, t1).normalize();
+  const a = rnd() * Math.PI * 2;
+  profMeteorSt.p0.copy(n).multiplyScalar(dist);
+  profMeteorSt.dir.copy(t1).multiplyScalar(Math.cos(a)).addScaledVector(t2, Math.sin(a)).normalize();
+  profMeteorSt.dur = 1.6 + rnd() * 0.9;
+  profMeteorSt.span = 9.5 + rnd() * 5.0;
+  profMeteorSt.len = 2.6 + rnd() * 1.8;
+  profMeteorSt.t = 0;
+  profMeteorSt.active = true;
+}
+
 let profAlpha = 0;
 function updateProfundo(dt, time) {
   const want = prefs.scene === 'espacio-profundo' ? 1 : 0;
   profAlpha += (want - profAlpha) * (1 - Math.exp(-dt / 0.6));
   profundoGrp.visible = profAlpha > 0.01;
-  if (!profundoGrp.visible) return;
+  if (!profundoGrp.visible) { profMeteor.visible = false; return; }
+  const br = 0.55 + 0.55 * (prefs.brightness ?? 1);
+  const dens = clamp(0.50 + 0.50 * ((prefs.density ?? 1) * quality), 0.45, 1.0);
+  const spd = SPEED[prefs.speed] ?? 1;
+  profDome.position.copy(head);
+  profDomeMat.uniforms.uTime.value = time;
+  profDomeMat.uniforms.uAlpha.value = profAlpha;
+  profDomeMat.uniforms.uBright.value = br;
+  profDomeMat.uniforms.uSpeed.value = spd;
   profMat.uniforms.uTime.value = time;
   profMat.uniforms.uAlpha.value = profAlpha;
-  profNebMat.uniforms.uTime.value = time;
-  profNebMat.uniforms.uAlpha.value = profAlpha;
+  profMat.uniforms.uBright.value = br;
+  profMat.uniforms.uDens.value = dens;
+  profMat.uniforms.uSpeed.value = spd;
+  // Estrellas fugaces sutiles
+  if (!profMeteorSt.active) {
+    profMeteorSt.next -= dt;
+    if (profMeteorSt.next <= 0) spawnProfMeteor();
+    profMeteor.visible = false;
+  } else {
+    profMeteorSt.t += dt;
+    const u = profMeteorSt.t / profMeteorSt.dur;
+    if (u >= 1) {
+      profMeteorSt.active = false;
+      profMeteorSt.next = 16 + rnd() * 14;
+      profMeteor.visible = false;
+    } else {
+      const envM = Math.sin(u * Math.PI);
+      const headDist = u * profMeteorSt.span;
+      const tailDist = Math.max(0, headDist - profMeteorSt.len * (0.45 + 0.55 * envM));
+      const p0 = profMeteorSt.p0, dr = profMeteorSt.dir;
+      profMeteorPos[0] = head.x + p0.x + dr.x * tailDist;
+      profMeteorPos[1] = head.y + p0.y + dr.y * tailDist;
+      profMeteorPos[2] = head.z + p0.z + dr.z * tailDist;
+      profMeteorPos[3] = head.x + p0.x + dr.x * headDist;
+      profMeteorPos[4] = head.y + p0.y + dr.y * headDist;
+      profMeteorPos[5] = head.z + p0.z + dr.z * headDist;
+      profMeteorGeo.attributes.position.needsUpdate = true;
+      profMeteorMat.uniforms.uAlpha.value = profAlpha * br * envM * 0.68;
+      profMeteor.visible = true;
+    }
+  }
 }
 
 
