@@ -10,12 +10,12 @@ const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'horizonte-nocturno', 'aurora-cosmica', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'playa-16k', 'cosmos-real', 'cosmos-rt'];
+const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'horizonte-nocturno', 'aurora-cosmica', 'nebulosa-lejana', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'playa-16k', 'cosmos-real', 'cosmos-rt'];
 for (const _p of PAISAJES_16K) SCENES.push('paisaje:' + _p.slug);
 const isPaisaje16k = (id) => id === 'playa-16k' || (typeof id === 'string' && id.startsWith('paisaje:'));
 const ORI_IDS = ['orilla', 'orilla-real', 'orilla-rt'], COS_IDS = ['cosmos-real', 'cosmos-rt'];
 const isOri = (id) => ORI_IDS.includes(id), isCos = (id) => COS_IDS.includes(id);
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', 'horizonte-nocturno': 'Horizonte nocturno', 'aurora-cosmica': 'Aurora cósmica', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'playa-16k': 'Playa 16K', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', 'horizonte-nocturno': 'Horizonte nocturno', 'aurora-cosmica': 'Aurora cósmica', 'nebulosa-lejana': 'Nebulosa lejana', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'playa-16k': 'Playa 16K', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
 for (const _p of PAISAJES_16K) SCENE_NAMES['paisaje:' + _p.slug] = _p.name;
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
@@ -48,6 +48,7 @@ if (fondo === 'expansion' || fondo === 'expansión') prefs.scene = 'expansion';
 else if (fondo === 'respiracion-estelar' || fondo === 'respiracion') prefs.scene = 'respiracion-estelar';
 else if (fondo === 'horizonte-nocturno' || fondo === 'horizonte' || fondo === 'espejo-estelar' || fondo === 'salar') prefs.scene = 'horizonte-nocturno';
 else if (fondo === 'aurora-cosmica' || fondo === 'aurora' || fondo === 'aurora-boreal') prefs.scene = 'aurora-cosmica';
+else if (fondo === 'nebulosa-lejana' || fondo === 'nebulosa' || fondo === 'polvo-galactico') prefs.scene = 'nebulosa-lejana';
 else if (fondo === 'espacio-profundo' || fondo === 'profundo' || fondo === 'universo-profundo') prefs.scene = 'espacio-profundo';
 else if (fondo === 'llega' || fondo === 'universo-llega' || fondo === 'llegando') prefs.scene = 'llega';
 else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
@@ -166,6 +167,7 @@ const FAV_SCENE_SHORT = {
   'respiracion-estelar': 'Resp.',
   'horizonte-nocturno': 'Horizonte',
   'aurora-cosmica': 'Aurora',
+  'nebulosa-lejana': 'Nebulosa',
   'playa-16k': 'Playa 16K',
   'orilla-real': 'Orilla',
   'cosmos-real': 'Cosmos',
@@ -469,6 +471,9 @@ function sceneTargets(id, time) {
   } else if (id === 'horizonte-nocturno') {
     T.top.setRGB(0.0004, 0.0006, 0.0022); T.mid.setRGB(0.0012, 0.0018, 0.0055); T.bot.setRGB(0.0002, 0.0003, 0.0012);
     T.acc.setRGB(0.0008, 0.0012, 0.0032); T.star = 0; T.light = 0; T.dust = 0.0;
+  } else if (id === 'nebulosa-lejana') {
+    T.top.setRGB(0, 0, 0); T.mid.setRGB(0, 0, 0); T.bot.setRGB(0, 0, 0);
+    T.acc.setRGB(0, 0, 0); T.star = 0; T.light = 0; T.dust = 0.0;
   } else if (id === 'aurora-cosmica') {
     T.top.setRGB(0.0003, 0.0005, 0.0018); T.mid.setRGB(0.0010, 0.0016, 0.0046); T.bot.setRGB(0.0002, 0.0003, 0.0010);
     T.acc.setRGB(0.0006, 0.0012, 0.0024); T.star = 0; T.light = 0; T.dust = 0.0;
@@ -1345,6 +1350,89 @@ function updateAurora(dt, time) {
   aurU.uBreath.value = aurState.breath;
   aurU.uBreathMix.value = aurState.breathMix;
   aurU.uPx.value = renderer.getPixelRatio();
+}
+
+// ── Nebulosa lejana (Ronda 14): 3 capas esféricas concéntricas de polvo interestelar (20 / 44 / 82 m),
+// ruido 3D sobre la dirección (cero costuras UV), fondo #000 puro y campo estelar ≥ 6,5 m.
+const nebGrp = new THREE.Group(); nebGrp.visible = false; scene.add(nebGrp);
+const NBL_N = 2600, NBL_MIN = 6.5, NBL_MAX = 110;
+const nebU = { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uPx: { value: 1 } };
+const NBL_LAYERS = [
+  { r: 20, seed: 1.7, gain: 0.55, sc: 1.6 },
+  { r: 44, seed: 5.3, gain: 0.80, sc: 2.3 },
+  { r: 82, seed: 9.1, gain: 1.00, sc: 3.1 },
+];
+const nebVS = 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
+const nebFS = [
+  'uniform float uTime, uAlpha, uBright, uSeed, uGain, uSc; varying vec3 vDir;',
+  'float hh(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }',
+  'float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);',
+  ' return mix(mix(mix(hh(i), hh(i+vec3(1,0,0)), f.x), mix(hh(i+vec3(0,1,0)), hh(i+vec3(1,1,0)), f.x), f.y),',
+  '            mix(mix(hh(i+vec3(0,0,1)), hh(i+vec3(1,0,1)), f.x), mix(hh(i+vec3(0,1,1)), hh(i+vec3(1,1,1)), f.x), f.y), f.z); }',
+  'float fbm(vec3 p){ return 0.5*n3(p) + 0.3*n3(p*2.03+3.1) + 0.2*n3(p*4.11+7.7); }', // 3 octavas
+  'void main(){ vec3 d = normalize(vDir); float t = uTime * 0.006;',
+  ' vec3 p = d * uSc + vec3(uSeed, uSeed*0.7, -uSeed) + vec3(t, t*0.6, -t*0.4);',
+  ' vec3 w = vec3(n3(p*1.3+11.0), n3(p*1.3+23.0), n3(p*1.3+37.0)) - 0.5;', // domain warping ligero
+  ' float f = fbm(p + w * 0.9);',
+  ' float fil = smoothstep(0.42, 0.78, f);',
+  ' float band = 0.35 + 0.65 * exp(-pow(dot(d, normalize(vec3(0.3, 0.55, 0.78))), 2.0) * 3.0);', // banda galáctica difusa
+  ' float dens = fil * fil * band;',
+  ' vec3 c = mix(vec3(0.10,0.08,0.38), vec3(0.32,0.18,0.62), smoothstep(0.45, 0.70, f));', // índigo → violeta-zafiro
+  ' c = mix(c, vec3(0.12,0.46,0.60), smoothstep(0.55, 0.95, w.x + 0.5) * 0.25);', // gas ionizado cian sutil
+  ' c = mix(c, vec3(0.85,0.55,0.48), smoothstep(0.70, 0.86, f) * 0.45);', // trazas doradas/rosadas en lo más denso
+  ' float a = dens * uGain * uAlpha * uBright * 0.16;',
+  ' gl_FragColor = vec4(c * a, 1.0); }',
+].join('\n');
+const nebLayers = NBL_LAYERS.map((L) => {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: nebU.uTime, uAlpha: nebU.uAlpha, uBright: nebU.uBright, uSeed: { value: L.seed }, uGain: { value: L.gain }, uSc: { value: L.sc } },
+    vertexShader: nebVS, fragmentShader: nebFS,
+    side: THREE.BackSide, depthWrite: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(L.r, 48, 32), mat);
+  m.renderOrder = -97 + NBL_LAYERS.indexOf(L) * 0; m.frustumCulled = false; m.userData.radius = L.r; nebGrp.add(m); return m;
+});
+nebLayers.forEach((m, k) => { m.renderOrder = -97 + (2 - k); }); // lejana primero
+const nebStarGeo = (() => {
+  let s = 1409; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const pos = new Float32Array(NBL_N * 3), col = new Float32Array(NBL_N * 3), siz = new Float32Array(NBL_N), ph = new Float32Array(NBL_N);
+  let minD = Infinity;
+  for (let i = 0; i < NBL_N; i++) {
+    const y = rnd() * 2 - 1, az = rnd() * Math.PI * 2, rr = Math.sqrt(Math.max(0, 1 - y * y));
+    const dist = Math.max(NBL_MIN, 8 + Math.pow(rnd(), 0.6) * (NBL_MAX - 8));
+    pos[i * 3] = Math.cos(az) * rr * dist; pos[i * 3 + 1] = y * dist; pos[i * 3 + 2] = Math.sin(az) * rr * dist;
+    minD = Math.min(minD, Math.hypot(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
+    const t = rnd();
+    const c = t < 0.34 ? [0.70, 0.80, 1.0] : t < 0.78 ? [1.0, 0.98, 0.95] : [1.0, 0.84, 0.58]; // azul-blanco · blanco · dorado cálido
+    col.set(c, i * 3);
+    const m = Math.pow(rnd(), 3.2); siz[i] = 1.3 + m * 3.4; ph[i] = rnd();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(siz, 1)); g.setAttribute('aPh', new THREE.BufferAttribute(ph, 1));
+  g.userData.minDist = minD; return g;
+})();
+const nebStars = new THREE.Points(nebStarGeo, new THREE.ShaderMaterial({
+  uniforms: nebU, vertexShader: aurStarMat.vertexShader, fragmentShader: aurStarMat.fragmentShader,
+  depthWrite: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending,
+}));
+nebStars.renderOrder = -93; nebStars.frustumCulled = false; nebGrp.add(nebStars);
+const nebState = { alpha: 0 };
+const nebulosaInfo = {
+  starCount: NBL_N, minStarDist: nebStarGeo.userData.minDist, layerCount: nebLayers.length, layerRadii: NBL_LAYERS.map(l => l.r),
+  minLayerRadius: Math.min(...NBL_LAYERS.map(l => l.r)),
+  get uBright() { return nebU.uBright.value; }, get alpha() { return nebState.alpha; }, get visible() { return nebGrp.visible; },
+};
+function updateNebulosa(dt, time) {
+  const want = prefs.scene === 'nebulosa-lejana' ? 1 : 0;
+  nebState.alpha += (want - nebState.alpha) * (1 - Math.exp(-dt / 0.65));
+  if (nebState.alpha < 0.002 && !want) nebState.alpha = 0;
+  nebGrp.visible = nebState.alpha > 0.01;
+  if (!nebGrp.visible) return;
+  nebGrp.position.copy(head);
+  nebU.uTime.value = time; nebU.uAlpha.value = nebState.alpha;
+  nebU.uBright.value = prefs.brightness ?? 1;
+  nebU.uPx.value = renderer.getPixelRatio();
 }
 
 
@@ -3594,6 +3682,7 @@ function update(dt, time) {
   if (typeof updateRespiracion === 'function') updateRespiracion(dt, time);
   if (typeof updateHorizonte === 'function') updateHorizonte(dt, time);
   if (typeof updateAurora === 'function') updateAurora(dt, time);
+  if (typeof updateNebulosa === 'function') updateNebulosa(dt, time);
   if (typeof updateLlega === 'function') updateLlega(dt, time);
   if (expOn) {
     expStars.position.copy(head); expNeb.position.copy(head);
@@ -3620,7 +3709,7 @@ function update(dt, time) {
   updateTorso(ex, pf * ori.body, br);
   const isPlayaPure = isPaisaje16k(prefs.scene);
   handPts.visible = corePts.visible = dustPts.visible = !isPlayaPure;
-  if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno' || prefs.scene === 'aurora-cosmica') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
+  if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno' || prefs.scene === 'aurora-cosmica' || prefs.scene === 'nebulosa-lejana') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
   if (isPlayaPure) { bodyPts.visible = bodyPtsM.visible = torso.visible = torsoM.visible = handPts.visible = handPtsM.visible = corePts.visible = corePtsM.visible = dustPts.visible = false; }
   corePf = pf * ori.body;
   updateBody(dt, time, ex);
@@ -3796,7 +3885,7 @@ const audio = (() => {
   }
 
   function sceneCosmicWeight(sc) {
-    if (sc === 'espacio-profundo' || sc === 'respiracion-estelar' || sc === 'horizonte-nocturno' || sc === 'aurora-cosmica') return 1.0;
+    if (sc === 'espacio-profundo' || sc === 'respiracion-estelar' || sc === 'horizonte-nocturno' || sc === 'aurora-cosmica' || sc === 'nebulosa-lejana') return 1.0;
     if (sc === 'universo' || sc === 'expansion' || sc === 'llega' || sc === 'cosmos-real' || sc === 'cosmos-rt') return 0.75;
     if (sc === 'orilla' || sc === 'orilla-real' || sc === 'orilla-rt') return 0.30;
     return 0.45;
@@ -3855,7 +3944,7 @@ const audio = (() => {
     const tau = Math.max(0.08, finite(sec, 0.25));
     if (master) smooth(master.gain, bodyOn ? MASTER * vol * tAtt : 0, tau);
     if (bodyMix) {
-      const soften = cosmicOn && (prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno' || prefs.scene === 'aurora-cosmica') ? 0.35 : 1.0;
+      const soften = cosmicOn && (prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno' || prefs.scene === 'aurora-cosmica' || prefs.scene === 'nebulosa-lejana') ? 0.35 : 1.0;
       smooth(bodyMix.gain, soften, 0.65);
     }
     if (cosmicMaster) smooth(cosmicMaster.gain, cState.master, cosmicOn ? 0.45 : 0.32);
@@ -4821,8 +4910,8 @@ const vrMenu = (() => {
       button(224, 314, 184, 50, 'Orilla', { sel: isOri(prefs.scene), small: true, fs: 16, icon: 'orilla', act: () => chooseScene(isOri(prefs.oriLast) ? prefs.oriLast : 'orilla') });
       button(412, 314, 184, 50, 'Playa 16K', { sel: prefs.scene === 'playa-16k', small: true, fs: 15, icon: 'orilla', act: () => chooseScene('playa-16k') });
       button(600, 314, 184, 50, 'Cosmos', { sel: isCos(prefs.scene), small: true, fs: 16, act: () => chooseScene(isCos(prefs.cosLast) ? prefs.cosLast : 'cosmos-real') });
-      [['espacio-profundo', 'Espacio profundo'], ['respiracion-estelar', 'Resp. estelar'], ['horizonte-nocturno', 'Horizonte'], ['aurora-cosmica', 'Aurora cósmica'], ['llega', 'Universo llega']].forEach(([id, lb], k) => {
-        button(36 + k * 151, 370, 144, 50, lb, { sel: prefs.scene === id, small: true, fs: 14, act: () => chooseScene(id) });
+      [['espacio-profundo', 'Espacio profundo'], ['respiracion-estelar', 'Resp. estelar'], ['horizonte-nocturno', 'Horizonte'], ['aurora-cosmica', 'Aurora cósmica'], ['nebulosa-lejana', 'Nebulosa lejana'], ['llega', 'Universo llega']].forEach(([id, lb], k) => {
+        button(36 + k * 125, 370, 120, 50, lb, { sel: prefs.scene === id, small: true, fs: 13, act: () => chooseScene(id) });
       });
       let yb = 428;
       if (prefs.scene === 'atravesar') {
@@ -5509,4 +5598,4 @@ checkXR();
 }
 renderer.setAnimationLoop(frame);
 
-window.__cuerpoLuz = { setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, nebGrp, nebState, nebStarGeo, nebLayers, nebulosaInfo, updateNebulosa, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

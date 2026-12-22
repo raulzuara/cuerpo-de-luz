@@ -484,3 +484,31 @@ Implementar la hipótesis #1 de mayor valor experiencial para la vista *Aurora c
 1. **Nueva vista aditiva «Nebulosa lejana» / «Cúpula de polvo galáctico»**: nube volumétrica de polvo interestelar en 3 capas estereoscópicas lejanas (18–85 m) sobre cielo negro profundo con estrellas ≥ 6,5 m, ampliando las vistas nocturnas contemplativas.
 2. **Transición automática de presencia al final del temporizador**: opción suave para bajar de *Plena* → *Sutil* en los últimos 2 minutos y a *Solo entorno* en el cierre armónico, profundizando la disolución final.
 3. **Ajuste rápido de densidad estelar (− / +) en VR**: permitir afinar la densidad del cielo desde las gafas junto a brillo y volumen para equilibrar pureza visual y calma en *Espacio profundo*, *Horizonte nocturno* y *Aurora cósmica*.
+
+---
+
+## Ronda 14 · 2026-12-22 22:51 CET
+
+### Decisión tomada
+Implementar la hipótesis #1 de la Ronda 13 como nueva vista espacial **100 % aditiva «Nebulosa lejana» (`nebulosa-lejana`)**: fondo negro puro con polvo interestelar volumétrico en 3 profundidades estereoscópicas y campo estelar lejano, sin tocar ninguna vista existente.
+
+### Cambios realizados
+- **`nebGrp` (`main.js`)**: 3 esferas concéntricas `BackSide` + `AdditiveBlending` + `depthWrite:false` a **20 / 44 / 82 m** (escala de ruido 1,6 / 2,3 / 3,1 y semillas distintas → paralaje binocular real). Shader GLSL ligero: ruido de valor 3D, **fBM de 3 octavas con domain warping suave sobre `normalize(vDir)`** (cero costuras UV, sin raymarching), banda galáctica difusa, paleta índigo → violeta-zafiro, toque cian ionizado y trazas dorado-rosadas en lo más denso; deriva muy lenta (`uTime·0,006`). Respeta `uBrillo` (`prefs.brightness`) y fundido de entrada/salida (`nebState.alpha`, τ 0,65 s).
+- **Campo estelar**: 2600 estrellas, distancia **8–110 m (mín. real 9,63 m, límite duro ≥ 6,5 m)**, temperaturas azul-blanco / blanco / dorado cálido, halo físico y centelleo lento (mismo shader probado de Aurora).
+- **Integración**: `SCENES`/`SCENE_NAMES`, tema de fondo `#000`, URL `?fondo=nebulosa-lejana` (alias `nebulosa`, `polvo-galactico`), torso oculto como en las vistas espaciales (presencia de manos/modos intacta), paisaje sonoro cósmico peso 1,0 y suavizado 0,35, temporizador compatible, etiqueta corta `Nebulosa` en Mi favorito, `nebulosaInfo` expuesto en `window.__cuerpoLuz`.
+- **Menú VR**: la fila espacial de la pestaña *Espacio* pasa de 5×144 px a 6×120 px (x 36…781, y 370) para incluir *Nebulosa lejana*.
+- **Panel 2D**: botón `data-scene="nebulosa-lejana"` tras *Aurora cósmica*.
+
+### Verificación (Playwright + Google Chrome headless, SwiftShader WebGL)
+- `node --check main.js && node --check realismo.js`: OK.
+- `0 pageerror`, `0 console.error`, `gl.getError() === 0` en todas las pruebas.
+- `?fondo=nebulosa-lejana`: grupo visible, 3 capas radios [20, 44, 82] (mín. 20 m), 2600 estrellas, **minStarDist 9,63 m**, sin aurora/horizonte/respiración visibles; brillo 0,5 → `uBright 0,5`.
+- Panel 2D: `#gear` abre `#panel.open`; botón Nebulosa → `prefs.scene` y `aria-pressed=true`, grupo visible.
+- Menú VR (`?menu3d=1`): 27 botones, **0 solapes, 0 fuera de 820×580** antes y después; `vrMenu.press()` en *Nebulosa lejana* cambia la vista y muestra el grupo.
+- Mi favorito: guarda `nebulosa-lejana`, se restaura tras cambiar a Universo y persiste tras recargar.
+- Regresión (`negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `playa-16k`, en barrido y carga directa): `gl.getError() === 0`, cada vista sólo con su grupo propio visible tras el fundido, `nebGrp` nunca fugado.
+
+### Hipótesis de mayor valor para la Ronda 15
+1. **Transición automática de presencia al final del temporizador** (Plena → Sutil → Solo entorno en el cierre).
+2. **Ajuste rápido de densidad estelar (− / +) en VR** para Espacio profundo, Horizonte, Aurora y Nebulosa.
+3. **«Nebulosa que respira»**: modulación opcional muy suave de la densidad de las 3 capas con el ritmo respiratorio, reutilizando el motor de la Ronda 13.
