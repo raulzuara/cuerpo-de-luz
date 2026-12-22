@@ -542,3 +542,33 @@ Implementar la hipótesis #1 de la Ronda 14: **«Disolución final»**, transici
 1. **Ajuste rápido de densidad estelar (− / +) en VR** para Espacio profundo, Horizonte, Aurora y Nebulosa.
 2. **«Nebulosa que respira»**: modulación suave de las 3 capas con el ritmo respiratorio (motor de la Ronda 13).
 3. **Disolución también del sonido del cuerpo/destellos de manos** sincronizada con la curva coseno para un cierre aún más unitario.
+
+---
+
+## Ronda 16 · 2026-12-22 23:47 CET
+
+### Decisión tomada
+Implementar la hipótesis #1 de mayor valor para la experiencia estelar en gafas VR: **calibración rápida de densidad estelar (− / +) en el menú VR y respuesta real en GPU en todas las vistas estelares** (*Espacio profundo*, *Horizonte nocturno*, *Aurora cósmica*, *Nebulosa lejana* y *Respiración estelar*), con persistencia en `localStorage`, parámetro URL (`?densidad=`) y **Mi favorito**, manteniendo 100 % intacto el aspecto por defecto (`100%`).
+
+### Cambios realizados
+- **Motor GPU sin asignaciones (`main.js`)**:
+  - Añadidas constantes `DENSITY_MIN = 0.5`, `DENSITY_MAX = 1.2`, `DENSITY_STEP = 0.1`, helpers `setDensity` / `nudgeDensity` y mapeo continuo `starDensValue()` (`0,5 → 0,38` cielo minimalista sereno; `1,0 → 1,00` idéntico al 100 % por defecto; `1,2 → 1,20` cielo enriquecido con realce suave sin acercar estrellas).
+  - Incorporado uniform `uDens` al shader estelar compartido de *Aurora cósmica* y *Nebulosa lejana* (con desvanecimiento `smoothstep` suave sin saltos y distancias mínimas intactas: `≥6,83 m` y `≥9,63 m`), y ampliado el rango de respuesta en *Espacio profundo* (`profMat`) y *Horizonte nocturno* (`horU`).
+- **Ergonomía VR (`vrMenu`, lienzo 820×580)**:
+  - **Pestaña *Espacio***: fila contextual en `y=428` al estar en *Espacio profundo*, *Horizonte nocturno* o *Nebulosa lejana* con `− Menos`, `Densidad estelar · XX%` (tocar vuelve a 100 %) y `+ Más`.
+  - **Pestaña *Sesión***: fila inferior de calibración VR ampliada a 3 bloques equilibrados (**Brillo**, **Densidad** y **Volumen**, `x=36..784`) accesibles desde cualquier escena.
+- **Panel 2D, URL y Mi favorito**:
+  - El deslizador 2D `#p-densidad` sincroniza `vrMenu` al instante; soporte de URL `?densidad=70` / `?densidad=0.7`; `Mi favorito` guarda y restaura `density` con retrocompatibilidad (`1,0` en favoritos antiguos).
+
+### Verificación (Playwright + Chromium headless, SwiftShader WebGL)
+- `node --check main.js && node --check realismo.js`: OK.
+- **0 pageerror, 0 console.error, gl.getError() === 0** en todas las pruebas.
+- Uniforms GPU verificados en `0,5` (`uDens = 0,38`), `1,0` (`uDens = 1,0`) y `1,2` (`uDens = 1,2`) en las 5 vistas estelares; distancias mínimas preservadas (`aurora 6,83 m`, `nebulosa 9,63 m`, `horizonte 5 m`).
+- Menú 2D (`#gear` → `#panel.open === true`, deslizador `0,60`) y Menú VR (`?menu3d=1`): **0 solapes y 0 botones fuera de 820×580** en las 10 configuraciones probadas (*Espacio* × 6 escenas y *Sesión* en idle, con favorito, en curso y guiada; 27–33 botones); `toggle()` cierra y reabre limpio.
+- URL `?densidad=70` → `0,7`; **Mi favorito** guarda y restaura `0,7` tras recargar con `?preset=mi-favorito`; favorito antiguo sin `density` → `1`.
+- Barrido de regresión en `negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `nebulosa-lejana` y `playa-16k`: `gl.getError() === 0`.
+
+### Hipótesis de mayor valor para la Ronda 17
+1. **«Nebulosa que respira»**: modulación orgánica opcional de las 3 capas volumétricas de *Nebulosa lejana* con el ritmo respiratorio activo (4-6 / 5-5 / 4-7-8), sonido y háptica VR (reutilizando el motor C¹ de la Ronda 13).
+2. **Disolución final también del sonido del cuerpo y destellos de manos**: sincronizar la curva coseno de la Ronda 15 con el audio corporal para un cierre completamente unitario.
+3. **Control rápido de velocidad cósmica (Quieto / Lento / Suave) en VR** dentro de *Espacio profundo* y *Nebulosa lejana* para elegir entre cielo casi inmóvil o deriva muy lenta sin salir de las gafas.

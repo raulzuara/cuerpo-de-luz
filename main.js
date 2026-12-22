@@ -96,6 +96,7 @@ if (fondo === 'atravesar' || fondo === 'lugar') prefs.scene = 'atravesar';
 prefs.speed = SPEED[prefs.speed] ? prefs.speed : 'lento';
 prefs.pulse = Math.min(8, Math.max(4, +prefs.pulse || 4));
 const BRIGHTNESS_MIN = 0.4, BRIGHTNESS_MAX = 1.4, BRIGHTNESS_STEP = 0.1;
+const DENSITY_MIN = 0.5, DENSITY_MAX = 1.2, DENSITY_STEP = 0.1;
 const VOLUME_MIN = 0, VOLUME_MAX = 1, VOLUME_STEP = 0.1;
 prefs.brightness = Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, +prefs.brightness || 1));
 const brParam = params.get('brillo') || params.get('brightness');
@@ -107,7 +108,15 @@ if (brParam !== null && brParam !== '') {
   }
 }
 prefs.space = Math.min(1.8, Math.max(0.6, +prefs.space || 1));
-prefs.density = Math.min(1.2, Math.max(0.5, +prefs.density || 1));
+prefs.density = Math.round(Math.min(DENSITY_MAX, Math.max(DENSITY_MIN, +prefs.density || 1)) * 100) / 100;
+const denParam = params.get('densidad') || params.get('density');
+if (denParam !== null && denParam !== '') {
+  let dv = parseFloat(denParam);
+  if (Number.isFinite(dv)) {
+    if (dv > 2) dv = dv / 100;
+    prefs.density = Math.round(Math.min(DENSITY_MAX, Math.max(DENSITY_MIN, dv)) * 100) / 100;
+  }
+}
 prefs.volume = Math.min(VOLUME_MAX, Math.max(VOLUME_MIN, prefs.volume == null ? 0.2 : +prefs.volume));
 if (Number.isNaN(prefs.volume)) prefs.volume = 0.2;
 const volParam = params.get('volumen') || params.get('volume');
@@ -152,12 +161,14 @@ function sanitizeFavorite(raw) {
   const sn = pc ? true : (raw.sound !== false);
   const brRaw = Number.isFinite(+raw.brightness) ? +raw.brightness : 1;
   const br = Math.round(Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, brRaw)) * 100) / 100;
+  const denRaw = Number.isFinite(+raw.density) ? +raw.density : 1;
+  const den = Math.round(Math.min(DENSITY_MAX, Math.max(DENSITY_MIN, denRaw)) * 100) / 100;
   const volRaw = Number.isFinite(+raw.volume) ? +raw.volume : 0.2;
   const vol = Math.round(Math.min(VOLUME_MAX, Math.max(VOLUME_MIN, volRaw)) * 100) / 100;
   const tmRaw = parseInt(raw.timer, 10);
   const tm = SESSION_TIMER_MINS.includes(tmRaw) ? tmRaw : 0;
   const savedAt = typeof raw.savedAt === 'string' ? raw.savedAt : null;
-  return { id: FAVORITE_PRESET_ID, scene: sc, presencia: pr, respRitmo: rr, respHaptica: rh, auroraResp: ar, finalDissolve: fd, paisajeCosmico: pc, sound: sn, brightness: br, volume: vol, timer: tm, savedAt };
+  return { id: FAVORITE_PRESET_ID, scene: sc, presencia: pr, respRitmo: rr, respHaptica: rh, auroraResp: ar, finalDissolve: fd, paisajeCosmico: pc, sound: sn, brightness: br, density: den, volume: vol, timer: tm, savedAt };
 }
 function loadFavoritePreset() {
   try { return sanitizeFavorite(JSON.parse(localStorage.getItem(FAV_STORE) || 'null')); } catch (e) { return null; }
@@ -794,9 +805,10 @@ void main(){
   gl_Position = projectionMatrix * mv;
   float w = max(gl_Position.w, 0.1);
   float tw = 0.86 + 0.14 * sin(uTime * (0.35 + aSeed * 1.1) + aSeed * 62.0);
+  float boost = 1.0 + max(0.0, uDens - 1.0) * 0.35;
   float pxMin = mix(1.35, 2.2, near), pxMax = mix(9.5, 14.5, near) + aHero * 4.5;
-  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, pxMin, pxMax);
-  vA = uAlpha * uBright * keep * tw * smoothstep(2.6, 4.2, w);
+  gl_PointSize = clamp(aSize * boost * projectionMatrix[1][1] * uH * 0.5 / w, pxMin, pxMax);
+  vA = uAlpha * uBright * keep * boost * tw * smoothstep(2.6, 4.2, w);
   vC = aCol;
   vHero = aHero;
 }`,
@@ -1220,7 +1232,7 @@ function spawnHorMeteor() {
 // ───────── Ronda 11 · Aurora cósmica (vista aditiva) ─────────
 const aurGrp = new THREE.Group(); aurGrp.visible = false; scene.add(aurGrp);
 const AUR_N = 2600, AUR_MIN = 6.0, AUR_MAX = 110;
-const aurU = { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uPx: { value: 1 }, uBreath: { value: 0.5 }, uBreathMix: { value: 0 } };
+const aurU = { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uDens: { value: 1 }, uPx: { value: 1 }, uBreath: { value: 0.5 }, uBreathMix: { value: 0 } };
 const aurDome = new THREE.Mesh(new THREE.SphereGeometry(130, 32, 20), new THREE.ShaderMaterial({
   uniforms: aurU, side: THREE.BackSide, depthWrite: false, depthTest: false, transparent: true,
   vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -1261,10 +1273,13 @@ const aurStarGeo = (() => {
 const aurStarMat = new THREE.ShaderMaterial({
   uniforms: aurU, depthWrite: false, depthTest: false, transparent: true, blending: THREE.AdditiveBlending,
   vertexShader: [
-    'uniform float uTime, uPx; attribute vec3 aCol; attribute float aSize, aPh; varying vec3 vC; varying float vT;',
-    'void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;',
-    ' vT = 0.82 + 0.18 * sin(uTime * (0.12 + aPh * 0.22) + aPh * 6.2832);', // parpadeo muy lento
-    ' vC = aCol; gl_PointSize = clamp(aSize * uPx * (0.85 + 6.0 / max(-mv.z, 6.0)), 1.0, 9.0); }',
+    'uniform float uTime, uPx, uDens; attribute vec3 aCol; attribute float aSize, aPh; varying vec3 vC; varying float vT;',
+    'void main(){ float keep = smoothstep(aPh * 0.94 - 0.04, aPh * 0.94 + 0.04, uDens);',
+    ' if (keep < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vT = 0.0; vC = vec3(0.0); return; }',
+    ' vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;',
+    ' float boost = 1.0 + max(0.0, uDens - 1.0) * 0.35;',
+    ' vT = (0.82 + 0.18 * sin(uTime * (0.12 + aPh * 0.22) + aPh * 6.2832)) * keep * boost;', // parpadeo muy lento + densidad
+    ' vC = aCol; gl_PointSize = clamp(aSize * boost * uPx * (0.85 + 6.0 / max(-mv.z, 6.0)), 1.0, 9.5); }',
   ].join('\n'),
   fragmentShader: [
     'uniform float uAlpha, uBright; varying vec3 vC; varying float vT;',
@@ -1332,7 +1347,7 @@ const aurState = { alpha: 0, breathMix: 0, breath: 0.5 };
 const auroraInfo = {
   starCount: AUR_N, minStarDist: aurStarGeo.userData.minDist, curtainCount: aurCurtains.length,
   minCurtainRadius: Math.min(...AUR_LAYERS.map(l => l.r)), curtainRadii: AUR_LAYERS.map(l => l.r),
-  get uBright() { return aurU.uBright.value; }, get alpha() { return aurState.alpha; }, get visible() { return aurGrp.visible; },
+  get uBright() { return aurU.uBright.value; }, get uDens() { return aurU.uDens.value; }, get alpha() { return aurState.alpha; }, get visible() { return aurGrp.visible; },
   get breathEnabled() { return !!prefs.auroraResp; }, get breathMix() { return aurState.breathMix; }, get breath() { return aurState.breath; },
   get rhythm() { return respState.rhythm; }, get stage() { return respState.stage; },
 };
@@ -1350,6 +1365,7 @@ function updateAurora(dt, time) {
   aurGrp.position.copy(head);
   aurU.uTime.value = time; aurU.uAlpha.value = aurState.alpha;
   aurU.uBright.value = prefs.brightness ?? 1;
+  aurU.uDens.value = starDensValue();
   aurU.uBreath.value = aurState.breath;
   aurU.uBreathMix.value = aurState.breathMix;
   aurU.uPx.value = renderer.getPixelRatio();
@@ -1359,7 +1375,7 @@ function updateAurora(dt, time) {
 // ruido 3D sobre la dirección (cero costuras UV), fondo #000 puro y campo estelar ≥ 6,5 m.
 const nebGrp = new THREE.Group(); nebGrp.visible = false; scene.add(nebGrp);
 const NBL_N = 2600, NBL_MIN = 6.5, NBL_MAX = 110;
-const nebU = { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uPx: { value: 1 } };
+const nebU = { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uDens: { value: 1 }, uPx: { value: 1 } };
 const NBL_LAYERS = [
   { r: 20, seed: 1.7, gain: 0.55, sc: 1.6 },
   { r: 44, seed: 5.3, gain: 0.80, sc: 2.3 },
@@ -1424,7 +1440,7 @@ const nebState = { alpha: 0 };
 const nebulosaInfo = {
   starCount: NBL_N, minStarDist: nebStarGeo.userData.minDist, layerCount: nebLayers.length, layerRadii: NBL_LAYERS.map(l => l.r),
   minLayerRadius: Math.min(...NBL_LAYERS.map(l => l.r)),
-  get uBright() { return nebU.uBright.value; }, get alpha() { return nebState.alpha; }, get visible() { return nebGrp.visible; },
+  get uBright() { return nebU.uBright.value; }, get uDens() { return nebU.uDens.value; }, get alpha() { return nebState.alpha; }, get visible() { return nebGrp.visible; },
 };
 function updateNebulosa(dt, time) {
   const want = prefs.scene === 'nebulosa-lejana' ? 1 : 0;
@@ -1435,10 +1451,15 @@ function updateNebulosa(dt, time) {
   nebGrp.position.copy(head);
   nebU.uTime.value = time; nebU.uAlpha.value = nebState.alpha;
   nebU.uBright.value = prefs.brightness ?? 1;
+  nebU.uDens.value = starDensValue();
   nebU.uPx.value = renderer.getPixelRatio();
 }
 
 
+function starDensValue() {
+  const d = (prefs.density ?? 1) * quality;
+  return clamp(((d - 0.5) / 0.5) * 0.62 + 0.38, 0.35, 1.2);
+}
 const horState = { alpha: 0, minDist: HOR_MIN, waterY: HOR_WATER_Y, starCount: HOR_N };
 function updateHorizonte(dt, time) {
   const want = prefs.scene === 'horizonte-nocturno' ? 1 : 0;
@@ -1447,7 +1468,7 @@ function updateHorizonte(dt, time) {
   horGrp.visible = horState.alpha > 0.01;
   if (!horGrp.visible) { horMetTop.line.visible = horMetRef.line.visible = false; return; }
   const br = 0.55 + 0.55 * (prefs.brightness ?? 1);
-  const dens = clamp(0.45 + 0.55 * (prefs.density ?? 1) * quality, 0.4, 1.05);
+  const dens = starDensValue();
   const spd = SPEED[prefs.speed] ?? 0.4;
   horGrp.position.copy(head);
   horU.uTime.value = time; horU.uAlpha.value = horState.alpha; horU.uBright.value = br;
@@ -1486,7 +1507,7 @@ function updateProfundo(dt, time) {
   profundoGrp.visible = profAlpha > 0.01;
   if (!profundoGrp.visible) { profMeteor.visible = false; return; }
   const br = 0.55 + 0.55 * (prefs.brightness ?? 1);
-  const dens = clamp(0.50 + 0.50 * ((prefs.density ?? 1) * quality), 0.45, 1.0);
+  const dens = starDensValue();
   const spd = SPEED[prefs.speed] ?? 1;
   profDome.position.copy(head);
   profDomeMat.uniforms.uTime.value = time;
@@ -4591,6 +4612,7 @@ function saveFavoritePreset() {
     paisajeCosmico: prefs.paisajeCosmico,
     sound: prefs.sound,
     brightness: prefs.brightness,
+    density: prefs.density,
     volume: prefs.volume,
     timer: (typeof sessionTimer !== 'undefined' && sessionTimer && sessionTimer.phase !== 'idle') ? sessionTimer.minutes : 0,
     savedAt: new Date().toISOString(),
@@ -4637,6 +4659,9 @@ function applySessionPreset(id, opts) {
     if (typeof p.brightness === 'number') {
       prefs.brightness = Math.round(Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, p.brightness)) * 100) / 100;
     }
+    if (typeof p.density === 'number') {
+      prefs.density = Math.round(Math.min(DENSITY_MAX, Math.max(DENSITY_MIN, p.density)) * 100) / 100;
+    }
     if (typeof p.volume === 'number') {
       prefs.volume = Math.round(Math.min(VOLUME_MAX, Math.max(VOLUME_MIN, p.volume)) * 100) / 100;
     }
@@ -4675,6 +4700,15 @@ function setBrightness(v) {
 }
 function nudgeBrightness(delta) {
   return setBrightness((Number.isFinite(prefs.brightness) ? prefs.brightness : 1) + (+delta || 0));
+}
+function setDensity(v) {
+  const n = Number.isFinite(+v) ? +v : 1;
+  prefs.density = Math.round(Math.min(DENSITY_MAX, Math.max(DENSITY_MIN, n)) * 100) / 100;
+  savePrefs(); ui.sync(); vrMenu.dirty();
+  return prefs.density;
+}
+function nudgeDensity(delta) {
+  return setDensity((Number.isFinite(prefs.density) ? prefs.density : 1) + (+delta || 0));
 }
 function setVolume(v) {
   const n = Number.isFinite(+v) ? +v : 0.2;
@@ -4976,6 +5010,13 @@ const vrMenu = (() => {
         button(414, 428, 181, 46, '5-5 · Coherencia', { sel: prefs.auroraResp && prefs.respRitmo === '5-5', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('5-5'); } });
         button(603, 428, 181, 46, '4-7-8 · Descanso', { sel: prefs.auroraResp && prefs.respRitmo === '4-7-8', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('4-7-8'); } });
         yb = 480;
+      } else if (prefs.scene === 'espacio-profundo' || prefs.scene === 'horizonte-nocturno' || prefs.scene === 'nebulosa-lejana') {
+        const denPct = Math.round(prefs.density * 100);
+        const denDef = Math.abs(prefs.density - 1) < 0.005;
+        button(36, 428, 120, 46, '− Menos', { small: true, fs: 16, disabled: prefs.density <= DENSITY_MIN + 0.001, act: () => nudgeDensity(-DENSITY_STEP) });
+        button(164, 428, 492, 46, 'Densidad estelar · ' + denPct + '%', { sel: !denDef, small: true, fs: 16, act: () => setDensity(1) });
+        button(664, 428, 120, 46, '+ Más', { small: true, fs: 16, disabled: prefs.density >= DENSITY_MAX - 0.001, act: () => nudgeDensity(DENSITY_STEP) });
+        yb = 480;
       }
       text('OPCIONES · toca para encender o apagar', 38, yb + 8, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       button(36, yb + 22, 181, 60, (prefs.frasesOn ? '✓ ' : '') + 'Frases de luz', { sel: prefs.frasesOn, small: true, fs: 15, act: () => chooseFrases(!prefs.frasesOn) });
@@ -5059,18 +5100,23 @@ const vrMenu = (() => {
       const pres = [{ id: 'plena', x: 36, w: 181 }, { id: 'sutil', x: 225, w: 181 }, { id: 'entorno', x: 414, w: 181 }];
       for (const pm of pres) button(pm.x, 434, pm.w, 42, BODY_PRESENCE_MODES[pm.id].label, { sel: bodyPresence.mode === pm.id, small: true, fs: 15, act: () => setBodyPresence(pm.id) });
       button(603, 434, 181, 42, 'Disolución · ' + (prefs.finalDissolve ? 'Activa' : 'No'), { sel: prefs.finalDissolve, small: true, fs: 14, act: () => chooseFinalDissolve(!prefs.finalDissolve) });
-      text('CALIBRACIÓN VR · BRILLO Y VOLUMEN', 38, 487, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
+      text('CALIBRACIÓN VR · BRILLO, DENSIDAD Y VOLUMEN', 38, 487, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
       const brPct = Math.round(prefs.brightness * 100);
       const brDefault = Math.abs(prefs.brightness - 1) < 0.005;
-      button(36, 496, 58, 50, '−', { fs: 28, disabled: prefs.brightness <= BRIGHTNESS_MIN + 0.001, act: () => nudgeBrightness(-BRIGHTNESS_STEP) });
-      button(100, 496, 240, 50, 'Brillo · ' + brPct + '%', { sel: !brDefault, fs: 16, sub: brDefault ? 'Normal · toca − / +' : 'Toca para volver al 100%', subFs: 11, act: () => setBrightness(1) });
-      button(346, 496, 58, 50, '+', { fs: 28, disabled: prefs.brightness >= BRIGHTNESS_MAX - 0.001, act: () => nudgeBrightness(BRIGHTNESS_STEP) });
+      button(36, 496, 44, 50, '−', { fs: 26, disabled: prefs.brightness <= BRIGHTNESS_MIN + 0.001, act: () => nudgeBrightness(-BRIGHTNESS_STEP) });
+      button(84, 496, 146, 50, 'Brillo · ' + brPct + '%', { sel: !brDefault, fs: 14, sub: brDefault ? 'Normal' : 'Toca → 100%', subFs: 10, act: () => setBrightness(1) });
+      button(234, 496, 44, 50, '+', { fs: 26, disabled: prefs.brightness >= BRIGHTNESS_MAX - 0.001, act: () => nudgeBrightness(BRIGHTNESS_STEP) });
+      const denPct = Math.round(prefs.density * 100);
+      const denDefault = Math.abs(prefs.density - 1) < 0.005;
+      button(289, 496, 44, 50, '−', { fs: 26, disabled: prefs.density <= DENSITY_MIN + 0.001, act: () => nudgeDensity(-DENSITY_STEP) });
+      button(337, 496, 146, 50, 'Densidad · ' + denPct + '%', { sel: !denDefault, fs: 13, sub: denDefault ? 'Estrellas 100%' : 'Toca → 100%', subFs: 10, act: () => setDensity(1) });
+      button(487, 496, 44, 50, '+', { fs: 26, disabled: prefs.density >= DENSITY_MAX - 0.001, act: () => nudgeDensity(DENSITY_STEP) });
       const volMuted = !prefs.sound || prefs.volume <= 0.001;
       const volPct = Math.round(prefs.volume * 100);
-      button(416, 496, 58, 50, '−', { fs: 28, disabled: volMuted, act: () => nudgeVolume(-VOLUME_STEP) });
-      button(480, 496, 240, 50, volMuted ? 'Volumen · Silencio' : ('Volumen · ' + volPct + '%'), { sel: !volMuted, fs: 16, sub: volMuted ? 'Toca para activar sonido' : 'Toca para silenciar', subFs: 11, act: () => { if (!prefs.sound && prefs.volume <= 0.001) setVolume(0.2); else if (prefs.sound && prefs.volume <= 0.001) setVolume(0.2); else chooseSound(!prefs.sound); } });
-      button(726, 496, 58, 50, '+', { fs: 28, disabled: prefs.sound && prefs.volume >= VOLUME_MAX - 0.001, act: () => nudgeVolume(VOLUME_STEP) });
-      text('Últimos 14 s: atenuación suave y cuenco · Brillo y volumen guardados.', W / 2, 562, '500 12px system-ui, sans-serif', 'rgba(195,212,248,0.58)', 'center');
+      button(542, 496, 44, 50, '−', { fs: 26, disabled: volMuted, act: () => nudgeVolume(-VOLUME_STEP) });
+      button(590, 496, 146, 50, volMuted ? 'Silencio' : ('Vol · ' + volPct + '%'), { sel: !volMuted, fs: 14, sub: volMuted ? 'Toca → activar' : 'Toca → silenciar', subFs: 10, act: () => { if (!prefs.sound && prefs.volume <= 0.001) setVolume(0.2); else if (prefs.sound && prefs.volume <= 0.001) setVolume(0.2); else chooseSound(!prefs.sound); } });
+      button(740, 496, 44, 50, '+', { fs: 26, disabled: prefs.sound && prefs.volume >= VOLUME_MAX - 0.001, act: () => nudgeVolume(VOLUME_STEP) });
+      text('Últimos 14 s: atenuación suave y cuenco · Brillo, densidad y volumen guardados.', W / 2, 562, '500 12px system-ui, sans-serif', 'rgba(195,212,248,0.58)', 'center');
     } else {
       text('ESTILO DE ENERGÍA', 38, 210, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       STATES.forEach((st, k) => {
@@ -5557,7 +5603,7 @@ const ui = (() => {
     el.addEventListener('input', go); el.addEventListener('change', go);
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
   };
-  slide(br, 'brightness', () => vrMenu.dirty()); slide(pu, 'pulse'); slide(es, 'space'); slide(de, 'density');
+  slide(br, 'brightness', () => vrMenu.dirty()); slide(pu, 'pulse'); slide(es, 'space'); slide(de, 'density', () => vrMenu.dirty());
   slide(vo, 'volume', () => { audio.applyPrefs(); vrMenu.dirty(); });
   document.getElementById('opt-sound').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-sound]'); if (!b) return;
@@ -5639,4 +5685,4 @@ checkXR();
 }
 renderer.setAnimationLoop(frame);
 
-window.__cuerpoLuz = { chooseFinalDissolve, finalDissolveInfo, setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, nebGrp, nebState, nebStarGeo, nebLayers, nebulosaInfo, updateNebulosa, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { chooseFinalDissolve, finalDissolveInfo, setBrightness, nudgeBrightness, setDensity, nudgeDensity, DENSITY_MIN, DENSITY_MAX, DENSITY_STEP, starDensValue, profMat, horU, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, nebGrp, nebState, nebStarGeo, nebLayers, nebulosaInfo, updateNebulosa, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
