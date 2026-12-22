@@ -10,10 +10,10 @@ const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'cosmos-real', 'cosmos-rt'];
+const SCENES = ['negro', 'universo', 'espacio-profundo', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'cosmos-real', 'cosmos-rt'];
 const ORI_IDS = ['orilla', 'orilla-real', 'orilla-rt'], COS_IDS = ['cosmos-real', 'cosmos-rt'];
 const isOri = (id) => ORI_IDS.includes(id), isCos = (id) => COS_IDS.includes(id);
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
@@ -36,6 +36,7 @@ if (!COLOR_IDS.includes(prefs.color)) prefs.color = 'estilo';
 prefs.trunk = prefs.trunk !== false && prefs.trunk !== 'off' && prefs.trunk !== 0;
 const fondo = params.get('fondo') || params.get('scene');
 if (fondo === 'expansion' || fondo === 'expansión') prefs.scene = 'expansion';
+else if (fondo === 'espacio-profundo' || fondo === 'profundo' || fondo === 'universo-profundo') prefs.scene = 'espacio-profundo';
 else if (fondo === 'llega' || fondo === 'universo-llega' || fondo === 'llegando') prefs.scene = 'llega';
 else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
 else if (fondo === 'orilla-realista' || fondo === 'orilla-hdri' || fondo === 'mar-real') prefs.scene = 'orilla-real';
@@ -323,6 +324,9 @@ function sceneTargets(id, time) {
   if (id === 'universo') {
     T.top.setRGB(0.004, 0.006, 0.022); T.mid.setRGB(0.010, 0.010, 0.034); T.bot.setRGB(0.002, 0.002, 0.012);
     T.acc.setRGB(0.006, 0.003, 0.012); T.star = 1; T.light = 0; T.dust = 0.35;
+  } else if (id === 'espacio-profundo') {
+    T.top.setRGB(0.002, 0.003, 0.011); T.mid.setRGB(0.005, 0.006, 0.018); T.bot.setRGB(0.001, 0.001, 0.006);
+    T.acc.setRGB(0.003, 0.002, 0.007); T.star = 0; T.light = 0; T.dust = 0.22;
   } else if (id === 'llega') {
     T.top.setRGB(0.003, 0.004, 0.016); T.mid.setRGB(0.007, 0.008, 0.026); T.bot.setRGB(0.002, 0.002, 0.010);
     T.acc.setRGB(0.005, 0.002, 0.010); T.star = 0; T.light = 0; T.dust = 0.12;
@@ -455,6 +459,173 @@ void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; 
 });
 const stars = new THREE.Points(starGeo, starMat);
 stars.renderOrder = -90; stars.frustumCulled = false; stars.visible = false; scene.add(stars);
+/* Espacio profundo: vista nueva independiente de «Universo» (sin tocarla).
+   Elimina los puntos muy cercanos a la cara (mínimo 4,2 m), conserva todas las capas
+   intermedias y lejanas con paralaje real 3D, y sube la calidad óptica (PSF suave con
+   núcleo nítido, temperaturas estelares reales y velo galáctico muy sutil). */
+const profundoGrp = new THREE.Group();
+profundoGrp.visible = false;
+scene.add(profundoGrp);
+const PROF_N = 3400;
+const profGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(PROF_N * 3), Z = new Float32Array(PROF_N), S = new Float32Array(PROF_N), Cc = new Float32Array(PROF_N * 3), LY = new Float32Array(PROF_N), HR = new Float32Array(PROF_N);
+  const band = new THREE.Vector3(0.35, 0.8, 0.5).normalize();
+  const u1 = new THREE.Vector3().crossVectors(band, new THREE.Vector3(0, 0, 1)).normalize(), u2 = new THREE.Vector3().crossVectors(band, u1);
+  const hx = 0, hy = 1.55, hz = 0;
+  for (let i = 0; i < PROF_N; i++) {
+    let layer, dist;
+    if (i < 1330) { layer = 0; dist = 32 + rnd() * 20; }                  // ultra-lejos: bóveda nítida infinita
+    else if (i < 2430) { layer = 1; dist = 18 + rnd() * 14; }            // lejos: profundidad estelar
+    else if (i < 3080) { layer = 2; dist = 8.5 + rnd() * 9.5; }          // medio: perspectiva clara
+    else { layer = 3; const r0 = 4.2, r1 = 8.5; dist = Math.cbrt(r0 * r0 * r0 + rnd() * (r1 * r1 * r1 - r0 * r0 * r0)); } // medio-cerca cómodo (>= 4,2 m, nunca encima)
+    const d = new THREE.Vector3();
+    const bandProb = layer === 0 ? 0.42 : layer === 1 ? 0.34 : layer === 2 ? 0.22 : 0.10;
+    if (rnd() < bandProb) {
+      const a = rnd() * Math.PI * 2;
+      const spread = layer === 0 ? 0.12 : 0.16;
+      d.copy(u1).multiplyScalar(Math.cos(a)).addScaledVector(u2, Math.sin(a)).addScaledVector(band, randn() * spread);
+    } else {
+      d.set(randn(), randn(), randn());
+    }
+    d.normalize();
+    const ox = layer >= 2 ? hx : 0, oy = layer >= 2 ? hy : 0, oz = layer >= 2 ? hz : 0;
+    P[i * 3] = ox + d.x * dist; P[i * 3 + 1] = oy + d.y * dist; P[i * 3 + 2] = oz + d.z * dist;
+    LY[i] = layer === 3 ? 0.72 : layer === 2 ? 0.44 : layer === 1 ? 0.18 : 0.0;
+    const mag = Math.pow(rnd(), 3.6);                                     // distribución natural de magnitudes
+    const hero = mag > 0.76 ? (mag - 0.76) / 0.24 : 0;
+    HR[i] = hero;
+    if (layer === 3) Z[i] = (0.0022 + mag * 0.0046) * dist;              // tamaño delicado y bien proporcionado
+    else if (layer === 2) Z[i] = (0.0020 + mag * 0.0056) * dist;
+    else if (layer === 1) Z[i] = (0.0018 + mag * 0.0060) * dist;
+    else Z[i] = (0.0015 + mag * 0.0054) * dist;
+    S[i] = rnd();
+    const tk = rnd();
+    const col = tk < 0.26 ? [0.72, 0.84, 1.00]                           // azul estelar (O/B)
+      : tk < 0.60 ? [0.94, 0.97, 1.00]                                   // blanco puro (A/F)
+      : tk < 0.86 ? [1.00, 0.95, 0.86]                                   // marfil cálido (G)
+      : [1.00, 0.82, 0.64];                                              // ámbar suave (K)
+    const br = (0.48 + mag * 0.88 + rnd() * 0.22) * (layer === 3 ? 1.06 : layer === 2 ? 1.02 : layer === 1 ? 0.98 : 0.88);
+    Cc[i * 3] = col[0] * br; Cc[i * 3 + 1] = col[1] * br; Cc[i * 3 + 2] = col[2] * br;
+  }
+  profGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  profGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  profGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  profGeo.setAttribute('aCol', new THREE.BufferAttribute(Cc, 3));
+  profGeo.setAttribute('aNear', new THREE.BufferAttribute(LY, 1));
+  profGeo.setAttribute('aHero', new THREE.BufferAttribute(HR, 1));
+  profGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const profMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 } },
+  vertexShader: `attribute float aSize, aSeed, aNear, aHero; attribute vec3 aCol;
+uniform float uH, uTime, uAlpha;
+varying vec3 vC; varying float vA; varying float vHero;
+void main(){
+  float near = aNear;
+  float ang = uTime * 0.0012 * mix(1.0, 0.15, near);
+  float ca = cos(ang), sa = sin(ang);
+  vec3 c = vec3(0.0, 1.55, 0.0);
+  vec3 q = position - c;
+  q = vec3(q.x * ca - q.z * sa, q.y, q.x * sa + q.z * ca);
+  vec3 p = q + c;
+  float breathe = 0.88 + 0.12 * sin(uTime * 0.11);
+  p += vec3(sin(uTime * 0.011 + aSeed * 40.0), sin(uTime * 0.009 + aSeed * 27.0), cos(uTime * 0.010 + aSeed * 33.0)) * mix(0.14, 0.05, near) * breathe;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float w = max(gl_Position.w, 0.1);
+  float tw = 0.86 + 0.14 * sin(uTime * (0.35 + aSeed * 1.1) + aSeed * 62.0);
+  float pxMin = mix(1.35, 2.2, near), pxMax = mix(9.5, 14.5, near) + aHero * 4.5;
+  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, pxMin, pxMax);
+  vA = uAlpha * tw * smoothstep(2.6, 4.2, w);
+  vC = aCol;
+  vHero = aHero;
+}`,
+  fragmentShader: `precision mediump float;
+varying vec3 vC; varying float vA; varying float vHero;
+void main(){
+  vec2 u = (gl_PointCoord - 0.5) * 2.0;
+  float r2 = dot(u, u);
+  if (r2 > 1.0) discard;
+  float r = sqrt(r2);
+  float edge = smoothstep(1.0, 0.82, r);
+  float core = exp(-r2 * 26.0);
+  float halo = exp(-r2 * 4.6) * 0.58;
+  float bloom = exp(-r2 * 1.7) * 0.12;
+  float crossG = vHero * 0.16 * (exp(-abs(u.x) * 14.0) * exp(-abs(u.y) * 3.0) + exp(-abs(u.y) * 14.0) * exp(-abs(u.x) * 3.0));
+  vec3 col = mix(vC, vec3(1.0), core * 0.62);
+  float lum = (core + halo + bloom + crossG) * edge * vA;
+  gl_FragColor = vec4(col * lum, 1.0);
+}`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const profStars = new THREE.Points(profGeo, profMat);
+profStars.renderOrder = -90; profStars.frustumCulled = false; profundoGrp.add(profStars);
+
+const PROF_NEB_N = 88;
+const profNebGeo = new THREE.BufferGeometry();
+{
+  const P = new Float32Array(PROF_NEB_N * 3), Z = new Float32Array(PROF_NEB_N), S = new Float32Array(PROF_NEB_N), Cc = new Float32Array(PROF_NEB_N * 3);
+  const band = new THREE.Vector3(0.35, 0.8, 0.5).normalize();
+  const u1 = new THREE.Vector3().crossVectors(band, new THREE.Vector3(0, 0, 1)).normalize(), u2 = new THREE.Vector3().crossVectors(band, u1);
+  for (let i = 0; i < PROF_NEB_N; i++) {
+    const a = rnd() * Math.PI * 2;
+    const d = new THREE.Vector3().copy(u1).multiplyScalar(Math.cos(a)).addScaledVector(u2, Math.sin(a)).addScaledVector(band, randn() * 0.19).normalize();
+    const dist = 36 + rnd() * 12;
+    P[i * 3] = d.x * dist; P[i * 3 + 1] = d.y * dist; P[i * 3 + 2] = d.z * dist;
+    Z[i] = 4.5 + rnd() * 6.5;
+    S[i] = rnd();
+    const tk = rnd();
+    const col = tk < 0.55 ? [0.16, 0.24, 0.46] : tk < 0.82 ? [0.24, 0.20, 0.40] : [0.30, 0.28, 0.36];
+    const br = 0.032 + rnd() * 0.042;
+    Cc[i * 3] = col[0] * br; Cc[i * 3 + 1] = col[1] * br; Cc[i * 3 + 2] = col[2] * br;
+  }
+  profNebGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  profNebGeo.setAttribute('aSize', new THREE.BufferAttribute(Z, 1));
+  profNebGeo.setAttribute('aSeed', new THREE.BufferAttribute(S, 1));
+  profNebGeo.setAttribute('aCol', new THREE.BufferAttribute(Cc, 3));
+  profNebGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+}
+const profNebMat = new THREE.ShaderMaterial({
+  uniforms: { uH: shared.uH, uTime: { value: 0 }, uAlpha: { value: 0 } },
+  vertexShader: `attribute float aSize, aSeed; attribute vec3 aCol; uniform float uH, uTime, uAlpha; varying vec3 vC; varying float vA;
+void main(){
+  float ang = uTime * 0.0012;
+  float ca = cos(ang), sa = sin(ang);
+  vec3 p = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float w = max(gl_Position.w, 0.1);
+  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uH * 0.5 / w, 18.0, 260.0);
+  vA = uAlpha * (0.88 + 0.12 * sin(uTime * 0.08 + aSeed * 25.0));
+  vC = aCol;
+}`,
+  fragmentShader: `precision mediump float; varying vec3 vC; varying float vA;
+void main(){
+  vec2 u = (gl_PointCoord - 0.5) * 2.0;
+  float r2 = dot(u, u);
+  if (r2 > 1.0) discard;
+  float a = exp(-r2 * 3.4) * smoothstep(1.0, 0.65, sqrt(r2));
+  gl_FragColor = vec4(vC * a * vA, 1.0);
+}`,
+  transparent: true, depthTest: false, depthWrite: false,
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
+});
+const profNeb = new THREE.Points(profNebGeo, profNebMat);
+profNeb.renderOrder = -92; profNeb.frustumCulled = false; profundoGrp.add(profNeb);
+let profAlpha = 0;
+function updateProfundo(dt, time) {
+  const want = prefs.scene === 'espacio-profundo' ? 1 : 0;
+  profAlpha += (want - profAlpha) * (1 - Math.exp(-dt / 0.6));
+  profundoGrp.visible = profAlpha > 0.01;
+  if (!profundoGrp.visible) return;
+  profMat.uniforms.uTime.value = time;
+  profMat.uniforms.uAlpha.value = profAlpha;
+  profNebMat.uniforms.uTime.value = time;
+  profNebMat.uniforms.uAlpha.value = profAlpha;
+}
+
 
 /* Universo que llega: las partículas nacen lejos, en un volumen profundo, y fluyen
    hacia y alrededor del usuario (no a la cara). Paralaje real: el campo es del mundo
@@ -724,10 +895,12 @@ addEventListener('keydown', (e) => {
 });
 for (let i = 0; i < 2; i++) {
   const ctrl = renderer.xr.getController(i);
-  ctrl.addEventListener('selectstart', () => { if (typeof vrMenu !== 'undefined') vrMenu.select(i); }); // gatillo o pellizco: solo usa el menú
+  ctrl.addEventListener('selectstart', () => { if (typeof vrMenu !== 'undefined') vrMenu.select(i, false); }); // gatillo o pellizco: solo usa el menú
   scene.add(ctrl);
   scene.add(renderer.xr.getControllerGrip(i));
-  scene.add(renderer.xr.getHand(i));
+  const hand = renderer.xr.getHand(i);
+  hand.addEventListener('pinchstart', () => { if (typeof vrMenu !== 'undefined') vrMenu.select(i, true); });
+  scene.add(hand);
 }
 
 /* --------------------------------------------- cámara de vista previa */
@@ -2592,6 +2765,7 @@ function update(dt, time) {
   stars.visible = env.star > 0.01; starMat.uniforms.uAlpha.value = env.star * 1.0; starMat.uniforms.uTime.value = time;
   const expOn = env.expand > 0.01;
   expStars.visible = expNeb.visible = expOn;
+  if (typeof updateProfundo === 'function') updateProfundo(dt, time);
   if (typeof updateLlega === 'function') updateLlega(dt, time);
   if (expOn) {
     expStars.position.copy(head); expNeb.position.copy(head);
@@ -2616,7 +2790,7 @@ function update(dt, time) {
     handMat.uniforms.uAlpha.value = hA * gHm * mdA * atA; handMatM.uniforms.uAlpha.value = hA * gPw * mdA * atA; }
   dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf * gDm;
   updateTorso(ex, pf * ori.body, br);
-  if (prefs.scene === 'universo') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo: sin silueta de torso y brazos (las manos se mantienen)
+  if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
   corePf = pf * ori.body;
   updateBody(dt, time, ex);
   updateHands(dt, time, ex);
@@ -2917,10 +3091,10 @@ const vrMenu = (() => {
     tg.fillStyle = 'rgba(0,0,0,0.35)'; tg.fillText(l, 129, 34); tg.fillStyle = 'rgba(255,255,255,0.92)'; tg.fillText(l, 128, 32);
     ttex.needsUpdate = true;
   }
-  let open = false, tab = gOn ? 'guia' : 'espacio', btns = [], need = true, fade = 0, idle = 0, wasP = false, t0 = 0, orbA = 0, orbHot = 0, palmOn = false;
+  let open = false, tab = gOn ? 'guia' : 'espacio', btns = [], need = true, fade = 0, idle = 0, wasP = false, t0 = 0, orbA = 0, orbHot = 0, palmOn = false, orbHold = 0, lastToggleMs = 0;
   let hover = [-1, -1], prevHover = '';
-  const pokeZ = [1, 1], pokeDwell = [0, 0], prevBtn = {};
-  const orbPos = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _h = new THREE.Vector3(), _l = new THREE.Vector3();
+  const pokeZ = [1, 1], pokeDwell = [0, 0], pokeArmed = [true, true], panelCd = [0, 0], prevBtn = {};
+  const orbPos = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _h = new THREE.Vector3(), _l = new THREE.Vector3(), _tip = new THREE.Vector3();
   const force = params.has('menu3d'), WHITE = new THREE.Color(1, 1, 1);
 
   /* --- dibujo --- */
@@ -2947,6 +3121,14 @@ const vrMenu = (() => {
     if (kind === 'negro') { g.fillStyle = '#000'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     else if (kind === 'universo') { g.fillStyle = '#050818'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); g.fillStyle = '#fff';
       for (const [a, b, z] of [[-12, -8, 2.2], [8, -14, 1.6], [14, 6, 2], [-6, 10, 1.5], [0, 0, 1.2], [-16, 4, 1.2]]) { g.beginPath(); g.arc(cx + a, cy + b, z, 0, 7); g.fill(); } }
+    else if (kind === 'espacio-profundo') {
+      g.fillStyle = '#02040d'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      const gr = g.createLinearGradient(cx - r, cy + r, cx + r, cy - r); gr.addColorStop(0, 'rgba(30,50,110,0)'); gr.addColorStop(0.5, 'rgba(70,95,175,0.28)'); gr.addColorStop(1, 'rgba(30,50,110,0)');
+      g.fillStyle = gr; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      for (const [a, b, z, c] of [[-13, -7, 1.5, '#cfe0ff'], [9, -12, 1.3, '#fff6e6'], [13, 5, 1.7, '#ffffff'], [-5, 11, 1.1, '#bdd6ff'], [2, -1, 2.0, '#ffffff'], [-15, 6, 0.9, '#ffdcb8'], [6, 12, 0.9, '#dce8ff'], [-2, -14, 1.0, '#ffffff']]) {
+        g.fillStyle = c; g.beginPath(); g.arc(cx + a, cy + b, z, 0, 7); g.fill();
+      }
+    }
     else if (kind === 'expansion') {
       g.fillStyle = '#05061a'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
       g.fillStyle = 'rgba(160,140,220,0.35)'; g.beginPath(); g.arc(cx, cy, 9, 0, 7); g.fill();
@@ -3051,8 +3233,9 @@ const vrMenu = (() => {
       });
       button(36, 314, 376, 50, 'Atravesar y ser el lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 16, icon: 'atravesar', act: () => chooseScene('atravesar') });
       button(416, 314, 368, 50, 'Orilla', { sel: isOri(prefs.scene), small: true, fs: 18, icon: 'orilla', act: () => chooseScene(isOri(prefs.oriLast) ? prefs.oriLast : 'orilla') });
-      button(36, 370, 376, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 17, icon: 'llega', act: () => chooseScene('llega') });
-      button(416, 370, 368, 50, 'Cosmos', { sel: isCos(prefs.scene), small: true, fs: 18, icon: 'cosmos', act: () => chooseScene(isCos(prefs.cosLast) ? prefs.cosLast : 'cosmos-real') });
+      button(36, 370, 248, 50, 'Espacio profundo', { sel: prefs.scene === 'espacio-profundo', small: true, fs: 15, icon: 'espacio-profundo', act: () => chooseScene('espacio-profundo') });
+      button(292, 370, 248, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 14, icon: 'llega', act: () => chooseScene('llega') });
+      button(548, 370, 236, 50, 'Cosmos', { sel: isCos(prefs.scene), small: true, fs: 17, icon: 'cosmos', act: () => chooseScene(isCos(prefs.cosLast) ? prefs.cosLast : 'cosmos-real') });
       let yb = 428;
       if (prefs.scene === 'atravesar') {
         button(36, 428, 376, 46, 'Plaza', { sel: prefs.atravesarVar === 'plaza', small: true, act: () => chooseAtravesarVar('plaza') });
@@ -3104,28 +3287,55 @@ const vrMenu = (() => {
     if (open) { place(); panel.visible = true; }
   }
   function close() { setOpen(false); }
-  function toggle() { setOpen(!open); }
+  function pulseHaptics(intensity = 0.25, duration = 30) {
+    try { for (const src of renderer.xr.getSession().inputSources) { const h = src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]; if (h && h.pulse) h.pulse(intensity, duration); } } catch (e) {}
+  }
+  function toggle(minGapMs = 0) {
+    const now = performance.now();
+    if (minGapMs > 0 && now - lastToggleMs < minGapMs) return false;
+    lastToggleMs = now;
+    setOpen(!open);
+    pulseHaptics(0.28, 35);
+    return true;
+  }
   function press(i) {
     const b = btns[i]; if (!b || b.disabled || !b.act) return;
     idle = 0; b.act(); need = true;
-    try { for (const src of renderer.xr.getSession().inputSources) { const h = src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]; if (h && h.pulse) h.pulse(0.25, 30); } } catch (e) {}
+    pulseHaptics(0.25, 30);
   }
   function btnAt(px, py) {
     for (let i = 0; i < btns.length; i++) { const b = btns[i]; if (b.act && !b.disabled && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return i; }
     return -1;
   }
+  function getFingerTip(i, out) {
+    try {
+      const hd = renderer.xr.getHand(i);
+      const joints = hd && hd.joints;
+      if (joints) {
+        const j = joints['index-finger-tip'] || joints['index-finger-phalanx-distal'] || joints['thumb-tip'];
+        if (j && j.position && j.position.lengthSq() > 1e-6) {
+          j.updateWorldMatrix(true, false);
+          out.setFromMatrixPosition(j.matrixWorld);
+          if (out.lengthSq() > 1e-6) return true;
+        }
+      }
+    } catch (err) {}
+    return false;
+  }
   function rayOf(i) {
     const c = renderer.xr.getController(i);
-    if (!c.visible) return false;
+    if (!c) return false;
     c.updateMatrixWorld(true);
-    _o.setFromMatrixPosition(c.matrixWorld); _d.set(0, 0, -1).transformDirection(c.matrixWorld);
-    return true;
+    _o.setFromMatrixPosition(c.matrixWorld);
+    if (!c.visible && _o.lengthSq() < 1e-6) return false;
+    _d.set(0, 0, -1).transformDirection(c.matrixWorld);
+    return _d.lengthSq() > 0.5;
   }
-  // devuelve {k:'panel', i, p} | {k:'orb'} | null para el rayo i (usa _o/_d)
+  // devuelve {k:'panel', i, p} | {k:'orb', p} | null para el rayo i (usa _o/_d)
   const hit = { k: '', i: -1, p: new THREE.Vector3() };
-  function pick(i) {
+  function pick(i, orbRadius = 0.115) {
     if (!rayOf(i)) return null;
-    if (open && fade > 0.5) {
+    if (open && fade > 0.4) {
       _l.set(0, 0, 1).transformDirection(panel.matrixWorld);
       const den = _d.dot(_l);
       if (Math.abs(den) > 1e-4) {
@@ -3139,16 +3349,25 @@ const vrMenu = (() => {
         }
       }
     }
-    if (orb.visible && orbA > 0.06) {
+    if (orb.visible && orbA > 0.02) {
       _h.copy(orbPos).sub(_o); const t = _h.dot(_d);
-      if (t > 0.05 && _h.addScaledVector(_d, -t).length() < 0.055) { hit.k = 'orb'; return hit; }
+      if (t > 0.03 && t < 2.5 && _h.addScaledVector(_d, -t).length() < orbRadius) {
+        hit.k = 'orb'; hit.p.copy(orbPos); return hit;
+      }
     }
     return null;
   }
-  function select(i) {
-    if (!renderer.xr.isPresenting) return;
-    const h = pick(i); if (!h) return;
-    if (h.k === 'panel') { if (h.i >= 0) press(h.i); } else if (h.k === 'orb') toggle();
+  function select(i, fromPinch = false) {
+    if (!renderer.xr.isPresenting && !force) return;
+    const h = pick(i, fromPinch ? 0.135 : 0.115);
+    if (h) {
+      if (h.k === 'panel') { if (h.i >= 0) press(h.i); return; }
+      if (h.k === 'orb') { toggle(220); return; }
+    }
+    // Reserva para pellizco con mano cerca del orbe (cuando el rayo se desvía al pellizcar)
+    if (orb.visible && orbA > 0.02 && getFingerTip(i, _tip) && _tip.distanceTo(orbPos) < 0.16) {
+      toggle(220);
+    }
   }
 
   function update(dt, time) {
@@ -3161,37 +3380,67 @@ const vrMenu = (() => {
     if (!wasP) { wasP = true; t0 = time; need = true; }
     camera.updateMatrixWorld(true);
     const e = camera.matrixWorld.elements, fy = -e[9];
-    // posición del orbe: abajo a la izquierda, junto a la cadera
-    const rx = Math.cos(bodyYaw), rz = -Math.sin(bodyYaw), fx = -Math.sin(bodyYaw), fz = -Math.cos(bodyYaw);
-    _l.set(head.x - rx * 0.30 + fx * 0.36, head.y - 0.62, head.z - rz * 0.30 + fz * 0.36);
-    orbPos.lerp(_l, orb.visible ? 1 - Math.exp(-dt / 0.25) : 1);
-    orb.position.copy(orbPos);
-    const hover2 = [-1, -1]; let orbTouched = false, any = false;
+    const hover2 = [-1, -1]; let orbTouched = false, orbNear = false, any = false;
     cursors.forEach((c) => (c.visible = false));
     if (presenting) {
       // rayos (mandos o mano)
       for (let i = 0; i < 2; i++) {
         const h = pick(i); if (!h) continue;
-        if (h.k === 'panel') { hover2[i] = h.i; any = true; cursors[i].visible = true; cursors[i].position.copy(h.p).addScaledVector(_l.set(0, 0, 1).transformDirection(panel.matrixWorld), 0.004); cursors[i].quaternion.copy(panel.quaternion); }
-        else if (h.k === 'orb') orbTouched = true;
+        if (h.k === 'panel') {
+          hover2[i] = h.i; any = true;
+          cursors[i].visible = true;
+          cursors[i].position.copy(h.p).addScaledVector(_l.set(0, 0, 1).transformDirection(panel.matrixWorld), 0.004);
+          cursors[i].quaternion.copy(panel.quaternion);
+        } else if (h.k === 'orb') {
+          orbTouched = true; orbNear = true;
+          cursors[i].visible = true;
+          cursors[i].position.copy(orbPos).lerp(head, 0.06);
+          cursors[i].lookAt(head);
+        }
       }
-      // toque con el dedo índice
+      // toque directo con el dedo índice (y respaldo con punta del mando)
       for (let i = 0; i < 2; i++) {
-        let tip = null;
-        try { const hd = renderer.xr.getHand(i); const j = hd && hd.joints && hd.joints['index-finger-tip']; if (j && j.visible && j.position.lengthSq() > 1e-5) tip = j.position; } catch (err) {}
-        if (!tip) { pokeZ[i] = 1; pokeDwell[i] = 0; continue; }
-        if (open && fade > 0.5) {
-          const lp = panel.worldToLocal(_h.copy(tip));
-          if (Math.abs(lp.x) < PW / 2 && Math.abs(lp.y) < PH / 2 && lp.z < 0.12 && lp.z > -0.08) {
+        panelCd[i] = Math.max(0, panelCd[i] - dt);
+        let hasTip = getFingerTip(i, _tip);
+        if (!hasTip) {
+          try {
+            const ctrl = renderer.xr.getController(i);
+            if (ctrl && ctrl.visible) {
+              ctrl.updateMatrixWorld(true);
+              _tip.setFromMatrixPosition(ctrl.matrixWorld);
+              if (_tip.lengthSq() > 1e-6) hasTip = true;
+            }
+          } catch (err) {}
+        }
+        if (!hasTip) { pokeZ[i] = 1; pokeDwell[i] = 0; pokeArmed[i] = true; continue; }
+        if (open && fade > 0.45) {
+          const lp = panel.worldToLocal(_h.copy(_tip));
+          if (Math.abs(lp.x) < PW / 2 && Math.abs(lp.y) < PH / 2 && lp.z < 0.14 && lp.z > -0.09) {
             const bi = btnAt((lp.x / PW + 0.5) * W, (0.5 - lp.y / PH) * H);
-            if (bi >= 0) { hover2[i] = bi; any = true; if (pokeZ[i] > 0.014 && lp.z <= 0.014 && lp.z > -0.06) press(bi); }
+            if (bi >= 0) {
+              hover2[i] = bi; any = true;
+              if (panelCd[i] <= 0 && pokeZ[i] > 0.022 && lp.z <= 0.022 && lp.z > -0.08) {
+                press(bi); panelCd[i] = 0.35;
+              }
+            }
             pokeZ[i] = lp.z;
           } else pokeZ[i] = 1;
         }
-        if (orb.visible && orbA > 0.06) {
-          const dd = tip.distanceTo(orbPos);
-          if (dd < 0.045) { orbTouched = true; if (pokeDwell[i] >= 0) { pokeDwell[i] += dt; if (pokeDwell[i] > 0.35) { toggle(); pokeDwell[i] = -1; } } }
-          else if (dd > 0.12) pokeDwell[i] = 0;
+        if (orb.visible && orbA > 0.02) {
+          const dd = _tip.distanceTo(orbPos);
+          if (dd < 0.24) orbNear = true;
+          if (dd < 0.092) {
+            orbTouched = true;
+            if (pokeArmed[i]) {
+              pokeDwell[i] += dt;
+              if (pokeDwell[i] >= 0.04) {
+                if (toggle(650)) { pokeArmed[i] = false; pokeDwell[i] = 0; }
+              }
+            }
+          } else {
+            pokeDwell[i] = 0;
+            if (dd > 0.135) pokeArmed[i] = true;
+          }
         }
       }
       // botones A/B/X/Y de los mandos: abren/cierran
@@ -3201,11 +3450,17 @@ const vrMenu = (() => {
           const gp = src.gamepad; if (!gp || src.hand) continue;
           const pr = !!((gp.buttons[4] && gp.buttons[4].pressed) || (gp.buttons[5] && gp.buttons[5].pressed));
           const key = src.handedness || 'x';
-          if (pr && !prevBtn[key]) toggle();
+          if (pr && !prevBtn[key]) toggle(220);
           prevBtn[key] = pr;
         }
       } catch (err) {}
     }
+    // posición del orbe: abajo a la izquierda, junto a la cadera (se queda quieto al acercar el dedo para que no se escape)
+    const rx = Math.cos(bodyYaw), rz = -Math.sin(bodyYaw), fx = -Math.sin(bodyYaw), fz = -Math.cos(bodyYaw);
+    _l.set(head.x - rx * 0.30 + fx * 0.36, head.y - 0.62, head.z - rz * 0.30 + fz * 0.36);
+    if (!orb.visible) orbPos.copy(_l);
+    else if (!orbNear && !orbTouched) orbPos.lerp(_l, 1 - Math.exp(-dt / 0.32));
+    orb.position.copy(orbPos);
     const hs = hover2.join(',');
     if (hs !== prevHover) { prevHover = hs; hover = hover2; need = true; }
     if (open) { idle = (any || orbTouched) ? 0 : idle + dt; if (idle > 30) close(); }
@@ -3260,15 +3515,19 @@ const vrMenu = (() => {
       else if (palmOn) palmOn = best >= leave;
       else palmOn = best >= enter;
     }
-    let ta = palmOn ? 0.22 : 0; // muy tenue
-    if (orbTouched && palmOn) ta = 0.45;
-    if (open && palmOn) ta = 0.16;
-    const fadeK = 1 - Math.exp(-dt / 0.4); // fundido corto
+    if (palmOn) orbHold = 4.5;
+    else if (orbNear || orbTouched) orbHold = Math.max(orbHold, 2.5);
+    else orbHold = Math.max(0, orbHold - dt);
+    const orbActive = palmOn || orbHold > 0 || open;
+    let ta = orbActive ? 0.24 : 0; // semitransparente discreto, pero estable mientras acercas el dedo
+    if (orbNear && orbActive) ta = 0.42;
+    if (orbTouched && orbActive) ta = 0.68;
+    if (open && orbActive && !orbTouched) ta = 0.20;
+    const fadeK = 1 - Math.exp(-dt / (ta > orbA ? 0.22 : 0.45));
     orbA += (ta - orbA) * fadeK;
-    const orbReady = palmOn && orbA > 0.05;
     orb.visible = orbA > 0.02; orb.material.opacity = orbA;
-    orb.material.color.setRGB(0.55, 0.62, 0.75);
-    orb.scale.setScalar(0.055 * (1 + 0.06 * Math.sin(time * 1.4)) * (orbTouched ? 1.2 : 1));
+    orb.material.color.setRGB(orbTouched ? 0.85 : 0.58, orbTouched ? 0.92 : 0.66, orbTouched ? 1.0 : 0.80);
+    orb.scale.setScalar(0.062 * (1 + 0.05 * Math.sin(time * 1.4)) * (orbTouched ? 1.22 : orbNear ? 1.1 : 1));
     const showT = gOn && guided.state !== 'idle' && orb.visible;
     tspr.visible = showT;
     if (showT) { drawTime(); tspr.position.set(orbPos.x, orbPos.y - 0.085, orbPos.z); tspr.material.opacity = Math.min(1, orbA * 1.1); }
@@ -3368,7 +3627,7 @@ const ui = (() => {
     else nextAuto = clock.elapsedTime + AUTO_SECS;
     savePrefs(); sync();
   }
-  gear.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); });
+  gear.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
   gear.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); if (!presenting) setOpen(!open); });
   panel.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
   panel.addEventListener('click', (e) => { e.stopPropagation(); });
@@ -3460,4 +3719,4 @@ checkXR();
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
