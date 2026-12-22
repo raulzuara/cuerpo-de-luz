@@ -21,7 +21,13 @@ const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy pres
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
 const COLOR_NAMES = { estilo: 'Del estilo', azul: 'Azul', violeta: 'Violeta', rosa: 'Rosa', dorado: 'Dorado', agua: 'Verde agua', blanco: 'Blanco' };
-const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, paisajeCosmico: false, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza', orillaMin: 7, membrana: false };
+const RESP_RHYTHMS = {
+  '4-6': { id: '4-6', label: '4-6 · Relajante', inhale: 4, hold: 0, exhale: 6, period: 10 },
+  '5-5': { id: '5-5', label: '5-5 · Coherencia', inhale: 5, hold: 0, exhale: 5, period: 10 },
+  '4-7-8': { id: '4-7-8', label: '4-7-8 · Descanso', inhale: 4, hold: 7, exhale: 8, period: 19 },
+};
+const RESP_RHYTHM_IDS = ['4-6', '5-5', '4-7-8'];
+const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, paisajeCosmico: false, respRitmo: '4-6', respHaptica: true, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza', orillaMin: 7, membrana: false };
 try {
   const raw = JSON.parse(localStorage.getItem(STORE) || 'null');
   if (raw && typeof raw === 'object') { Object.assign(prefs, raw); if (raw.ver !== 2 && prefs.mode === 'auto') prefs.mode = '0'; }  // nada rota solo por defecto
@@ -61,6 +67,10 @@ if (orillaParam >= 3 && orillaParam <= 15) { prefs.orillaMin = orillaParam; if (
 prefs.orillaMin = Math.min(15, Math.max(3, +prefs.orillaMin || 7));
 prefs.membrana = prefs.membrana === true || prefs.membrana === 'on' || prefs.membrana === 1;
 { const mp = params.get('membrana'); if (mp === '1' || mp === 'on') prefs.membrana = true; if (mp === '0' || mp === 'off') prefs.membrana = false; }
+if (!RESP_RHYTHM_IDS.includes(prefs.respRitmo)) prefs.respRitmo = '4-6';
+{ const rp = params.get('ritmo'); if (RESP_RHYTHM_IDS.includes(rp)) prefs.respRitmo = rp; }
+prefs.respHaptica = prefs.respHaptica !== false && prefs.respHaptica !== 'off' && prefs.respHaptica !== 0;
+{ const hp = params.get('haptica'); if (hp === '0' || hp === 'off') prefs.respHaptica = false; if (hp === '1' || hp === 'on') prefs.respHaptica = true; }
 if (COLOR_IDS.includes(params.get('color'))) prefs.color = params.get('color');
 if (params.get('trunk') === '0') prefs.trunk = false;
 if (params.get('frases') === '0' || params.get('frases') === 'off') prefs.frasesOn = false;
@@ -815,20 +825,91 @@ const respHaloMat = new THREE.ShaderMaterial({
 const respHalo = new THREE.Mesh(new THREE.CylinderGeometry(32, 32, 16, 96, 1, true), respHaloMat);
 respHalo.renderOrder = -91; respHalo.frustumCulled = false; respGrp.add(respHalo);
 
-const respState = { alpha: 0, phase: 0, breath: 0, period: 10, minDist: RESP_MIN };
-// Curva fisiológica: inhalación 40 % (coseno suave), exhalación 60 % (coseno suave); continua y sin saltos.
-function respCurve(ph) { const ri = 0.4; return ph < ri ? 0.5 - 0.5 * Math.cos(Math.PI * ph / ri) : 0.5 + 0.5 * Math.cos(Math.PI * (ph - ri) / (1 - ri)); }
+const respState = {
+  alpha: 0, phase: 0, breath: 0, period: RESP_RHYTHMS[prefs.respRitmo].period,
+  rhythm: prefs.respRitmo, stage: 'inhale', minDist: RESP_MIN,
+  hapticsEnabled: !!prefs.respHaptica, hapticCount: 0, lastHaptic: null,
+  _prevStage: null, _transBlend: 0, _fromBreath: 0,
+};
+// Curva fisiológica C¹ por ritmo (4-6, 5-5, 4-7-8): coseno suave al inhalar, meseta estable en retención, coseno suave al exhalar.
+function respEval(ph, rhythmId) {
+  const r = RESP_RHYTHMS[rhythmId] || RESP_RHYTHMS['4-6'];
+  const p = ((ph % 1) + 1) % 1;
+  const ri = r.inhale / r.period;
+  const rh = r.hold / r.period;
+  const re = r.exhale / r.period;
+  if (p < ri) return { stage: 'inhale', breath: 0.5 - 0.5 * Math.cos(Math.PI * (p / ri)) };
+  if (rh > 0 && p < ri + rh) return { stage: 'hold', breath: 1.0 };
+  const exP = (p - ri - rh) / re;
+  return { stage: 'exhale', breath: 0.5 + 0.5 * Math.cos(Math.PI * exP) };
+}
+function respCurve(ph, rhythmId = respState.rhythm) { return respEval(ph, rhythmId).breath; }
+function respRemapPhase(oldPh, oldId, newId) {
+  const oldR = RESP_RHYTHMS[oldId] || RESP_RHYTHMS['4-6'];
+  const newR = RESP_RHYTHMS[newId] || RESP_RHYTHMS['4-6'];
+  const p = ((oldPh % 1) + 1) % 1;
+  const oRi = oldR.inhale / oldR.period, oRh = oldR.hold / oldR.period, oRe = oldR.exhale / oldR.period;
+  const nRi = newR.inhale / newR.period, nRh = newR.hold / newR.period, nRe = newR.exhale / newR.period;
+  if (p < oRi) return (p / oRi) * nRi;
+  if (oRh > 0 && p < oRi + oRh) {
+    const f = (p - oRi) / oRh;
+    return nRh > 0 ? nRi + f * nRh : nRi;
+  }
+  const exF = (p - oRi - oRh) / oRe;
+  return nRi + nRh + exF * nRe;
+}
+function pulseRespHaptics(stage, time) {
+  if (!prefs.respHaptica || prefs.scene !== 'respiracion-estelar' || respState.alpha < 0.5) return;
+  const cfg = stage === 'inhale' ? { intensity: 0.16, duration: 90 }
+    : stage === 'exhale' ? { intensity: 0.08, duration: 65 }
+    : stage === 'hold' ? { intensity: 0.05, duration: 40 } : null;
+  if (!cfg) return;
+  try {
+    const sess = renderer && renderer.xr && renderer.xr.isPresenting && renderer.xr.getSession ? renderer.xr.getSession() : null;
+    if (!sess || !sess.inputSources) return;
+    let pulsed = false;
+    for (const src of sess.inputSources) {
+      if (!src || src.hand || !src.gamepad) continue;
+      const acts = src.gamepad.hapticActuators;
+      if (acts && acts[0] && typeof acts[0].pulse === 'function') {
+        acts[0].pulse(cfg.intensity, cfg.duration);
+        pulsed = true;
+      } else if (src.gamepad.vibrationActuator && typeof src.gamepad.vibrationActuator.playEffect === 'function') {
+        src.gamepad.vibrationActuator.playEffect('dual-rumble', { duration: cfg.duration, strongMagnitude: cfg.intensity * 0.5, weakMagnitude: cfg.intensity });
+        pulsed = true;
+      }
+    }
+    if (pulsed) {
+      respState.hapticCount++;
+      respState.lastHaptic = { stage, intensity: cfg.intensity, duration: cfg.duration, time };
+    }
+  } catch (e) {}
+}
 function updateRespiracion(dt, time) {
   const want = prefs.scene === 'respiracion-estelar' ? 1 : 0;
   respState.alpha += (want - respState.alpha) * Math.min(1, dt * 1.6);
-  if (respState.alpha < 0.002 && !want) respState.alpha = 0;
+  if (respState.alpha < 0.002 && !want) { respState.alpha = 0; respState._prevStage = null; }
+  respState.hapticsEnabled = !!prefs.respHaptica;
   respGrp.visible = respState.alpha > 0.01;
   if (!respGrp.visible) return;
-  const spd = SPEED[prefs.speed] ?? 0.4;                       // lento 0.4 · medio 1 · rápido 1.8
-  const target = clamp(11.6 - 2.0 * spd, 8, 13);               // ≈10,8 s · 9,6 s · 8 s
-  respState.period += (target - respState.period) * Math.min(1, dt * 0.25); // cambio de ritmo muy suave
-  respState.phase = (respState.phase + Math.max(0, Math.min(dt, 0.1)) / respState.period) % 1;
-  respState.breath = respCurve(respState.phase);
+  const r = RESP_RHYTHMS[prefs.respRitmo] || RESP_RHYTHMS['4-6'];
+  respState.rhythm = r.id;
+  respState.period = r.period;
+  const stepDt = Math.max(0, Math.min(dt, 0.1));
+  respState.phase = (respState.phase + stepDt / respState.period) % 1;
+  const ev = respEval(respState.phase, r.id);
+  respState.stage = ev.stage;
+  if (respState._transBlend > 0) {
+    respState._transBlend = Math.max(0, respState._transBlend - stepDt * 1.8);
+    const k = respState._transBlend * respState._transBlend;
+    respState.breath = ev.breath * (1 - k) + respState._fromBreath * k;
+  } else {
+    respState.breath = ev.breath;
+  }
+  if (respState._prevStage !== null && respState._prevStage !== ev.stage) {
+    pulseRespHaptics(ev.stage, time);
+  }
+  respState._prevStage = ev.stage;
   respGrp.position.copy(head);
   respHalo.position.set(0, -1.5, 0);
   respU.uTime.value = time; respU.uAlpha.value = respState.alpha; respU.uBreath.value = respState.breath;
@@ -3683,8 +3764,9 @@ const audio = (() => {
       const rw = (typeof respState !== 'undefined' && respState) ? clamp(finite(respState.alpha, 0), 0, 1) : 0;
       const rb = (typeof respState !== 'undefined' && respState) ? clamp(finite(respState.breath, 0), 0, 1) : amb;
 
+      const holdShim = (typeof respState !== 'undefined' && respState && respState.stage === 'hold') ? Math.sin(t * 0.85) : 0;
       const fAmb = 210 + 140 * amb;
-      const fResp = 185 + 355 * rb;
+      const fResp = 185 + 355 * rb + 14 * holdShim;
       const fHz = fAmb * (1 - rw) + fResp * rw;
 
       const gAmb = 0.82 + 0.14 * amb;
@@ -3692,7 +3774,7 @@ const audio = (() => {
       const bGain = gAmb * (1 - rw) + gResp * rw;
 
       const bpAmb = 240 + 80 * amb;
-      const bpResp = 210 + 220 * rb;
+      const bpResp = 210 + 220 * rb + 10 * holdShim;
       const bpHz = bpAmb * (1 - rw) + bpResp * rw;
 
       const panVal = Math.sin(t * 0.11) * 0.65;
@@ -3758,6 +3840,8 @@ const audio = (() => {
         nodeSceneGain: cosmicSceneGain ? finite(cosmicSceneGain.gain.value, 0) : 0,
         nodeDuckGain: cosmicDuckGain ? finite(cosmicDuckGain.gain.value, 1) : 1,
         nodeMaster: cosmicMaster ? finite(cosmicMaster.gain.value, 0) : 0,
+        rhythm: (typeof respState !== 'undefined' && respState) ? respState.rhythm : prefs.respRitmo,
+        stage: (typeof respState !== 'undefined' && respState) ? respState.stage : 'inhale',
         chimes: chimeCount,
         binauralHz: [64.0, 65.6],
       };
@@ -3775,6 +3859,29 @@ function chooseMode(mode) { ui.applyMode(String(mode)); }
 function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (isOri(id)) { ori.reset(); prefs.oriLast = id; } if (isCos(id)) prefs.cosLast = id; savePrefs(); ui.sync(); vrMenu.dirty(); audio.applyPrefs(); }
 function chooseSound(on) { prefs.sound = !!on; unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
 function choosePaisaje(on) { prefs.paisajeCosmico = !!on; if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true; unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseRespRitmo(id) {
+  if (!RESP_RHYTHM_IDS.includes(id)) return;
+  const prev = prefs.respRitmo;
+  prefs.respRitmo = id;
+  if (typeof respState !== 'undefined' && respState) {
+    if (prev !== id) {
+      respState._fromBreath = respState.breath;
+      respState._transBlend = 1;
+      respState.phase = respRemapPhase(respState.phase, prev, id);
+    }
+    respState.rhythm = id;
+    respState.period = RESP_RHYTHMS[id].period;
+    const ev = respEval(respState.phase, id);
+    respState.stage = ev.stage;
+    respState._prevStage = ev.stage;
+  }
+  savePrefs(); ui.sync(); vrMenu.dirty();
+}
+function chooseRespHaptica(on) {
+  prefs.respHaptica = !!on;
+  if (typeof respState !== 'undefined' && respState) respState.hapticsEnabled = prefs.respHaptica;
+  savePrefs(); ui.sync(); vrMenu.dirty();
+}
 function chooseMembrana(on) { prefs.membrana = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseFrases(on) { prefs.frasesOn = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseManos(on) { prefs.manosDeshacer = !!on; if (on && typeof md !== 'undefined') md.t = 0; savePrefs(); ui.sync(); vrMenu.dirty(); }
@@ -4004,6 +4111,12 @@ const vrMenu = (() => {
         button(36, 428, 376, 46, 'Fotos reales (NASA)', { sel: prefs.scene === 'cosmos-real', small: true, fs: 18, act: () => chooseScene('cosmos-real') });
         button(416, 428, 368, 46, 'Trazado de rayos (exp.)', { sel: prefs.scene === 'cosmos-rt', small: true, fs: 18, act: () => chooseScene('cosmos-rt') });
         text('Imágenes: NASA · NASA SVS · NASA/ESA Hubble (STScI)', 410, 571, '500 13px system-ui, sans-serif', 'rgba(200,215,255,0.55)', 'center');
+        yb = 480;
+      } else if (prefs.scene === 'respiracion-estelar') {
+        button(36, 428, 181, 46, '4-6 · Relajante', { sel: prefs.respRitmo === '4-6', small: true, fs: 15, act: () => chooseRespRitmo('4-6') });
+        button(225, 428, 181, 46, '5-5 · Coherencia', { sel: prefs.respRitmo === '5-5', small: true, fs: 15, act: () => chooseRespRitmo('5-5') });
+        button(414, 428, 181, 46, '4-7-8 · Descanso', { sel: prefs.respRitmo === '4-7-8', small: true, fs: 15, act: () => chooseRespRitmo('4-7-8') });
+        button(603, 428, 181, 46, (prefs.respHaptica ? '✓ ' : '') + 'Háptica VR', { sel: prefs.respHaptica, small: true, fs: 15, act: () => chooseRespHaptica(!prefs.respHaptica) });
         yb = 480;
       }
       text('OPCIONES · toca para encender o apagar', 38, yb + 8, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
@@ -4345,6 +4458,9 @@ const ui = (() => {
     setPressed($('opt-guia'), 'data-guia', prefs.guia);
     setPressed($('opt-lugar'), 'data-lugar', prefs.atravesarVar);
     showEl('sec-guia', gOn);
+    showEl('sec-resp', prefs.scene === 'respiracion-estelar');
+    { const orr = $('opt-resp-ritmo'); if (orr) setPressed(orr, 'data-ritmo', prefs.respRitmo); }
+    { const orh = $('opt-resp-haptica'); if (orh) setPressed(orh, 'data-haptica', prefs.respHaptica ? 'on' : 'off'); }
     showEl('sec-atrav', prefs.scene === 'atravesar');
     showEl('sec-abierto', prefs.scene === 'abierto');
     showEl('sec-orilla', isOri(prefs.scene));
@@ -4423,6 +4539,8 @@ const ui = (() => {
   });
   const om = $('opt-manos'); if (om) om.addEventListener('click', (e) => { const b = e.target.closest('button[data-manos]'); if (b) chooseManos(b.getAttribute('data-manos') === 'on'); });
   const og = $('opt-guia'); if (og) og.addEventListener('click', (e) => { const b = e.target.closest('button[data-guia]'); if (b) chooseGuia(b.getAttribute('data-guia')); });
+  const orr = $('opt-resp-ritmo'); if (orr) orr.addEventListener('click', (e) => { const b = e.target.closest('button[data-ritmo]'); if (b) chooseRespRitmo(b.getAttribute('data-ritmo')); });
+  const orh = $('opt-resp-haptica'); if (orh) orh.addEventListener('click', (e) => { const b = e.target.closest('button[data-haptica]'); if (b) chooseRespHaptica(b.getAttribute('data-haptica') === 'on'); });
   const ol = $('opt-lugar'); if (ol) ol.addEventListener('click', (e) => { const b = e.target.closest('button[data-lugar]'); if (b) chooseAtravesarVar(b.getAttribute('data-lugar')); });
   const omb = $('opt-membrana'); if (omb) omb.addEventListener('click', (e) => { const b = e.target.closest('button[data-membrana]'); if (b) chooseMembrana(b.getAttribute('data-membrana') === 'on'); });
   const po2 = $('p-orilla');
@@ -4503,4 +4621,4 @@ checkXR();
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

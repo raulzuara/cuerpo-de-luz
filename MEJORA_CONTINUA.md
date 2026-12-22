@@ -209,3 +209,40 @@ Crear una nueva pestaña dedicada **«Paisajes 16K»** en el menú VR (y su secc
 - Decodificación HDR float32 (`16384×8192`) + tonemapping Reinhard por luminancia calibrado contra la referencia tonemapped de Poly Haven + sRGB exacto + proyección bilineal a cubemap **6 × 4096 × 4096** (JPEG progresivo q=78) + previo instantáneo `2048×1024` (`prev.jpg`).
 - **Carga 100 % bajo demanda y gestión de VRAM**: cero descargas al arrancar; al cambiar de paisaje 16K o salir a otra vista, se invoca `.dispose()` sobre las 6 texturas cubemap previas y el previo anterior, con control de token asíncrono para evitar fugas de memoria en Meta Quest.
 - Soporte de URL directa `?fondo=paisaje:<slug>` (manteniendo `?fondo=playa-16k` sin cambios).
+
+---
+
+## Ronda 6 · 2026-12-22 18:51 CET
+
+### Decisión tomada
+Implementar la hipótesis #1 de mayor valor experiencial en **«Respiración estelar»**: **selector de ritmo respiratorio (4-6 Relajante, 5-5 Coherencia, 4-7-8 Descanso) + Háptica suave opcional en mandos VR**, completamente sincronizado con la bóveda/halo luminoso y el paisaje sonoro cósmico procedimental, accesible tanto desde el menú 2D como desde el menú VR sin recargar la interfaz ni tocar ninguna otra vista.
+
+### Cambios realizados
+- **Ritmos fisiológicos C¹ y transición sin saltos (`main.js`)**:
+  - Definido `RESP_RHYTHMS` con tres ritmos: `4-6` (4 s inhalar, 0 s mantener, 6 s exhalar · ciclo 10 s, defecto retrocompatible), `5-5` (5 s inhalar, 0 s mantener, 5 s exhalar · coherencia cardíaca 10 s) y `4-7-8` (4 s inhalar, 7 s meseta luminosa estable en apogeo `breath = 1.0`, 8 s exhalar · descanso profundo 19 s).
+  - Al cambiar de ritmo se remapea la fase equivalente (`respRemapPhase`) y se interpola suavemente el brillo/amplitud (`_transBlend`) para eliminar saltos bruscos (delta de transición medido: `0.0001`).
+  - Soportados parámetros opcionales de URL `?ritmo=4-6|5-5|4-7-8` y `?haptica=on|off` además de persistencia en `localStorage`.
+- **Sincronización con paisaje sonoro cósmico (`main.js`)**:
+  - `audio.update` sigue exactamente `respState.breath` en los tres ritmos y añade un sutil trémolo armónico durante la retención (`stage === 'hold'`) de 4-7-8 (filtro pasa-bajos abriendo hasta ~551 Hz en apogeo y bajando a ~202 Hz al final de la exhalación).
+- **Háptica suave en mandos VR (`main.js`)**:
+  - Toggle `prefs.respHaptica` (encendido por defecto, conmutable con 1 toque).
+  - `pulseRespHaptics` solo dispara en `respiracion-estelar` con sesión XR activa y mandos con `hapticActuators` (o `vibrationActuator`): inhalación `0.16 / 90 ms`, retención `0.05 / 40 ms`, exhalación `0.08 / 65 ms`, siempre bajo `try/catch` silencioso para 0 errores en hand tracking o navegador 2D.
+- **UI 2D y Menú VR (`index.html`, `main.js`)**:
+  - Añadido bloque contextual `#sec-resp` en `#panel` (visible al elegir *Respiración estelar*) con selector de ritmo y toggle de háptica.
+  - Integrada fila contextual en la pestaña *Espacio* de `vrMenu` (`y=428`) con 4 botones ergonómicos (`4-6 · Relajante`, `5-5 · Coherencia`, `4-7-8 · Descanso`, `Háptica VR`), sin solapar ningún botón (28 botones, 0 solapes).
+  - Expuestos `chooseRespRitmo`, `chooseRespHaptica`, `RESP_RHYTHMS` y los campos de inspección (`rhythm`, `stage`, `period`, `hapticsEnabled`, `hapticCount`) en `window.__cuerpoLuz`.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: OK.
+- **Playwright + Chromium headless WebGL**:
+  - `0 pageerror` y `0 console.error`.
+  - Menú 2D (`#gear` → `#panel.open`, `#sec-resp` visible, clics de ritmo y háptica) y Menú VR (`vrMenu.toggle()`, 28 botones con `0` solapes, pulsación directa de `4-7-8`, `5-5` y `Háptica VR`): OK.
+  - Curvas medidas: `4-6` (4 s / 0 s / 6 s, periodo 10 s), `5-5` (5 s / 0 s / 5 s, periodo 10 s), `4-7-8` (4 s / 7 s meseta estable `[1, 1]` / 8 s, periodo 19 s); distancia mínima de estrellas preservada en `4.6 m`.
+  - Háptica verificada con sesión XR simulada: dispara `0.16/90 ms`, `0.05/40 ms`, `0.08/65 ms` cuando está ON y `0` pulsos cuando está OFF.
+  - Paisaje sonoro cósmico sincronizado (`audioState: running`, `551 Hz` en retención vs `202.1 Hz` en exhalación).
+  - Barrido sin errores por `espacio-profundo`, `horizonte-nocturno`, `respiracion-estelar`, `playa-16k` y `paisaje:lakeside`.
+
+### Hipótesis de mayor valor para la Ronda 7
+1. **Temporizador suave de sesión en VR (5 / 10 / 15 / 20 min) con cierre armónico**: permite elegir duración desde el menú VR y cierra la práctica con una campana armónica y atenuación gradual, ideal para usar «Respiración estelar» o «Horizonte nocturno» antes de dormir sin mirar el reloj.
+2. **Modo «Cielo puro sin UI» / atenuación progresiva del cuerpo de luz desde el menú VR**: control rápido de presencia del cuerpo de luz (100 % / sutil / solo entorno) para alternar entre meditación corporal y contemplación pura en *Espacio profundo*, *Horizonte nocturno* o *Paisajes 16K*.
+3. **Ajuste fino en VR de brillo estelar y densidad del cielo**: controles rápidos (+ / −) en el menú VR para calibrar la intensidad en Quest 2 vs Quest 3 sin volver al menú 2D.
