@@ -281,3 +281,32 @@ Implementar la hipótesis #1 de mayor valor experiencial de `MEJORA_CONTINUA.md`
 1. **Presencia del cuerpo de luz desde el menú VR (100 % / Sutil / Solo entorno)**: selector de 1 toque en la pestaña *Sesión* o *Energía* para atenuar o esconder el cuerpo de luz y alternar instantáneamente entre meditación corporal y contemplación pura en *Espacio profundo*, *Horizonte nocturno* o *Paisajes 16K*.
 2. **Calibración rápida en VR de brillo y volumen/paisaje sonoro (+ / −)**: controles directos en el menú VR para ajustar comodidad nocturna entre Quest 2 (LCD) y Quest 3 sin salir al panel 2D.
 3. **Presets de sesión en 1 toque («Dormir 15 min», «Coherencia 5 min», «Pausa 10 min»)**: combinaciones rápidas de vista + ritmo respiratorio + paisaje sonoro + temporizador suave desde la pestaña *Sesión* para entrar en práctica con un único gesto.
+
+---
+
+## Ronda 8 · 2026-12-22 20:05 CET
+
+### Decisión tomada
+Implementar la hipótesis #1 de la Ronda 7: **control de Presencia del cuerpo de luz** («Plena · 100%» · «Sutil · 35%» · «Solo entorno») desde el menú VR (pestaña *Sesión*) y el panel 2D, con defecto `plena` 100 % idéntico al comportamiento anterior.
+
+### Cambios realizados
+- **Controlador `bodyPresence` (`main.js`)**: modos `plena` (1.0), `sutil` (0.35), `entorno` (0.0); transición exponencial (`k = 3.2 s⁻¹`, guarda anti-NaN, snap a < 0.0005). Se aplica justo antes de `renderer.render` multiplicando `uAlpha`/`uOp` de los objetos del cuerpo (cuerpo, manos, núcleo/orbe, polvo corporal, torso y reflejos, cuerpo guiado, membrana) y se restaura justo después, sin tocar la lógica existente. En `plena` no hace nada (cero coste). Por debajo de `0.004` oculta las mallas (`visible = false`) para ahorrar GPU en Quest. El menú VR, su orbe inferior izquierdo, rayos y cursores **no** están en la lista y nunca se tocan.
+- **Persistencia** en `prefs.presencia` (localStorage) + URL `?presencia=plena|sutil|entorno` (defecto `plena`).
+- **Menú VR**: fila de 3 botones (y=486, 242 px, separación 11 px) en la pestaña *Sesión*, con el bloque temporizador compactado (duraciones a y=334/56 px, acciones a y=402/50 px, nota a 13 px en y=561).
+- **Panel 2D**: sección `#sec-presencia` (`#opt-presencia`, `#v-presencia`) sincronizada bidireccionalmente con el menú VR.
+- **Hooks**: `setBodyPresence`, `bodyPresence` (mode/factor/hidden), `BODY_PRESENCE_MODES` en `window.__cuerpoLuz`.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: exit 0.
+- Playwright-core + Google Chrome headless (WebGL SwiftShader) contra servidor HTTP local (puerto efímero, cerrado al terminar): **0 pageerror, 0 console.error, gl.getError() = 0**.
+- Defecto: `mode: plena, factor: 1, hidden: false`.
+- URL: `?presencia=sutil` → 0.35; `?presencia=entorno` → 0, `hidden: true`.
+- Panel 2D (`#gear` → `#panel.open`): Sutil → 0.381 (2,5 s), Solo entorno → 0.015, Plena → 0.945, convergencia monótona sin NaN; `aria-pressed` sincronizado.
+- Menú VR (`?menu3d=1`): **0 solapes** y todos los botones dentro del lienzo 820×580 en 10 configuraciones (espacio 25, energía 20, paisajes 23, sesión idle/running 17, guiada guía 11/espacio 25/paisajes 23/sesión 17). `vrMenu.press()` en Sutil (0.387), Solo entorno (0.022) y Plena (0.980), sin NaN. En `entorno` el menú se cierra y el orbe inferior izquierdo sigue visible (`orbA 0.22`) y reabre el menú.
+- Barrido en modo `entorno`: negro, universo, espacio-profundo, respiracion-estelar, horizonte-nocturno, playa-16k, orilla-real, cosmos-real, paisaje:lakeside → gl 0, sin errores; espacio-profundo **4100 estrellas**, `T.dust = 0` intacto.
+
+### Hipótesis de mayor valor para la Ronda 9
+1. **Calibración rápida en VR de brillo y volumen (+ / −)** para Quest 2 vs Quest 3 sin pasar al panel 2D.
+2. **Presets de sesión en 1 toque** («Dormir 15 min» = Horizonte nocturno + Solo entorno + 4-7-8 + temporizador 15; «Coherencia 5 min»; «Pausa 10 min»).
+3. **Presencia automática ligada al temporizador**: bajar suavemente a «Sutil» en los últimos minutos y a «Solo entorno» al cierre armónico.
+

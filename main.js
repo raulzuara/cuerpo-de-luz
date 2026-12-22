@@ -3383,6 +3383,42 @@ function update(dt, time) {
 }
 
 /* ------------------------------------------------------------ bucle y calidad */
+// ── Ronda 8 · Presencia del cuerpo de luz (plena 100 % · sutil 35 % · solo entorno 0 %) ──
+const BODY_PRESENCE_MODES = { plena: { id: 'plena', label: 'Plena · 100%', factor: 1 }, sutil: { id: 'sutil', label: 'Sutil · 35%', factor: 0.35 }, entorno: { id: 'entorno', label: 'Solo entorno', factor: 0 } };
+const BODY_PRESENCE_IDS = ['plena', 'sutil', 'entorno'];
+if (!BODY_PRESENCE_IDS.includes(prefs.presencia)) prefs.presencia = 'plena';
+{ const pp = (params.get('presencia') || '').toLowerCase(); if (BODY_PRESENCE_IDS.includes(pp)) prefs.presencia = pp; }
+const bodyPresence = (() => {
+  // solo objetos del cuerpo de luz: nunca menú VR, orbe del botón, rayos ni cursores
+  const objs = [bodyPts, bodyPtsM, handPts, handPtsM, corePts, corePtsM, dustPts, torso, torsoM, gbPts, gTorso, glPts, grPts, memMesh];
+  const st = { mode: prefs.presencia, target: BODY_PRESENCE_MODES[prefs.presencia].factor, factor: BODY_PRESENCE_MODES[prefs.presencia].factor, hidden: false };
+  const saved = [];
+  function uni(m) { const u = m && m.uniforms; return u ? (u.uAlpha || u.uOp || null) : null; }
+  function set(mode) { if (!BODY_PRESENCE_IDS.includes(mode)) mode = 'plena'; st.mode = mode; st.target = BODY_PRESENCE_MODES[mode].factor; prefs.presencia = mode; savePrefs(); }
+  function apply(dt) {
+    const d = st.target - st.factor;
+    st.factor = Math.abs(d) < 0.0005 ? st.target : st.factor + d * (1 - Math.exp(-3.2 * (dt > 0 && dt < 1 ? dt : 0.016)));
+    if (!Number.isFinite(st.factor)) st.factor = st.target;
+    saved.length = 0;
+    if (st.factor >= 0.9995) { st.hidden = false; return; }   // plena: cero coste, comportamiento intacto
+    st.hidden = st.factor < 0.004;
+    for (const o of objs) {
+      if (!o) continue;
+      const u = uni(o.material);
+      saved.push(o, o.visible, u, u ? u.value : 0);
+      if (st.hidden) o.visible = false;
+      else if (u && typeof u.value === 'number') u.value *= st.factor;
+    }
+  }
+  function restore() {
+    for (let i = 0; i < saved.length; i += 4) { saved[i].visible = saved[i + 1]; if (saved[i + 2]) saved[i + 2].value = saved[i + 3]; }
+    saved.length = 0;
+  }
+  return { st, set, apply, restore, get mode() { return st.mode; }, get factor() { return st.factor; }, get hidden() { return st.hidden; } };
+})();
+function setBodyPresence(mode) { bodyPresence.set(mode); if (typeof vrMenu !== "undefined") vrMenu.dirty(); if (typeof syncPresenceUI === 'function') syncPresenceUI(); }
+let syncPresenceUI = null;
+
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const time = clock.elapsedTime;
@@ -3400,7 +3436,9 @@ function frame() {
   shared.uH.value = H;
   update(dt, time);
   audio.update(time);
+  bodyPresence.apply(dt);
   renderer.render(scene, camera);
+  bodyPresence.restore();
   // calidad adaptativa en VR: si baja de ~65 fps, reduce partículas hasta un 50 %
   if (presenting) {
     frameAcc += dt; frameCnt++;
@@ -4483,19 +4521,22 @@ const vrMenu = (() => {
       ];
       for (const d of durs) {
         const sel = d.m === 0 ? (st === 'idle') : (st !== 'idle' && sessionTimer.minutes === d.m);
-        button(d.x, 338, d.w, 64, d.label, { sel, small: true, fs: 19, act: () => setSessionTimer(d.m) });
+        button(d.x, 334, d.w, 56, d.label, { sel, small: true, fs: 19, act: () => setSessionTimer(d.m) });
       }
       if (st === 'completed') {
-        button(36, 420, 368, 58, 'Continuar', { sel: true, small: true, fs: 19, act: () => sessionTimer.dismissCompletion() });
-        button(416, 420, 368, 58, 'Reiniciar (' + sessionTimer.lastMinutes + ' min)', { small: true, fs: 19, act: () => sessionTimer.restart() });
+        button(36, 402, 368, 50, 'Continuar', { sel: true, small: true, fs: 19, act: () => sessionTimer.dismissCompletion() });
+        button(416, 402, 368, 50, 'Reiniciar (' + sessionTimer.lastMinutes + ' min)', { small: true, fs: 19, act: () => sessionTimer.restart() });
       } else if (st === 'running' || st === 'fading') {
-        button(36, 420, 368, 58, 'Reiniciar', { small: true, fs: 19, act: () => sessionTimer.restart() });
-        button(416, 420, 368, 58, 'Cancelar temporizador', { small: true, fs: 19, act: () => sessionTimer.cancel() });
+        button(36, 402, 368, 50, 'Reiniciar', { small: true, fs: 19, act: () => sessionTimer.restart() });
+        button(416, 402, 368, 50, 'Cancelar temporizador', { small: true, fs: 19, act: () => sessionTimer.cancel() });
       } else {
-        button(36, 420, 368, 58, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 18, act: () => choosePaisaje(!prefs.paisajeCosmico) });
-        button(416, 420, 368, 58, (prefs.sound ? '✓ ' : '') + 'Sonido', { sel: prefs.sound, small: true, fs: 18, act: () => chooseSound(!prefs.sound) });
+        button(36, 402, 368, 50, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 18, act: () => choosePaisaje(!prefs.paisajeCosmico) });
+        button(416, 402, 368, 50, (prefs.sound ? '✓ ' : '') + 'Sonido', { sel: prefs.sound, small: true, fs: 18, act: () => chooseSound(!prefs.sound) });
       }
-      text('Últimos 14 s: atenuación suave del sonido, cuenco armónico y pulso háptico VR.', W / 2, 520, '500 15px system-ui, sans-serif', 'rgba(195,212,248,0.62)', 'center');
+      text('PRESENCIA DEL CUERPO DE LUZ', 38, 474, '600 15px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
+      const pres = [{ id: 'plena', x: 36, w: 242 }, { id: 'sutil', x: 289, w: 242 }, { id: 'entorno', x: 542, w: 242 }];
+      for (const pm of pres) button(pm.x, 486, pm.w, 52, BODY_PRESENCE_MODES[pm.id].label, { sel: bodyPresence.mode === pm.id, small: true, fs: 18, act: () => setBodyPresence(pm.id) });
+      text('Últimos 14 s: atenuación suave, cuenco armónico y pulso háptico VR.', W / 2, 561, '500 13px system-ui, sans-serif', 'rgba(195,212,248,0.58)', 'center');
     } else {
       text('ESTILO DE ENERGÍA', 38, 210, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       STATES.forEach((st, k) => {
@@ -4987,6 +5028,10 @@ const ui = (() => {
     const b = e.target.closest('button[data-paisaje]'); if (!b) return;
     choosePaisaje(b.getAttribute('data-paisaje') === 'on');
   });
+  const optPres = $('opt-presencia');
+  syncPresenceUI = () => { if (optPres) setPressed(optPres, 'data-presencia', bodyPresence.mode); const vp = $('v-presencia'); if (vp) vp.textContent = BODY_PRESENCE_MODES[bodyPresence.mode].label; };
+  if (optPres) optPres.addEventListener('click', (e) => { const b = e.target.closest('button[data-presencia]'); if (!b) return; setBodyPresence(b.getAttribute('data-presencia')); });
+  syncPresenceUI();
   const optTimer = $('opt-timer');
   if (optTimer) optTimer.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-timer]'); if (!b) return;
@@ -5026,4 +5071,4 @@ checkXR();
   if (initialTimerMin > 0) setSessionTimer(initialTimerMin);
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
