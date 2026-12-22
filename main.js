@@ -10,10 +10,10 @@ const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'espacio-profundo', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'cosmos-real', 'cosmos-rt'];
+const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'cosmos-real', 'cosmos-rt'];
 const ORI_IDS = ['orilla', 'orilla-real', 'orilla-rt'], COS_IDS = ['cosmos-real', 'cosmos-rt'];
 const isOri = (id) => ORI_IDS.includes(id), isCos = (id) => COS_IDS.includes(id);
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
@@ -36,6 +36,7 @@ if (!COLOR_IDS.includes(prefs.color)) prefs.color = 'estilo';
 prefs.trunk = prefs.trunk !== false && prefs.trunk !== 'off' && prefs.trunk !== 0;
 const fondo = params.get('fondo') || params.get('scene');
 if (fondo === 'expansion' || fondo === 'expansión') prefs.scene = 'expansion';
+else if (fondo === 'respiracion-estelar' || fondo === 'respiracion') prefs.scene = 'respiracion-estelar';
 else if (fondo === 'espacio-profundo' || fondo === 'profundo' || fondo === 'universo-profundo') prefs.scene = 'espacio-profundo';
 else if (fondo === 'llega' || fondo === 'universo-llega' || fondo === 'llegando') prefs.scene = 'llega';
 else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
@@ -327,6 +328,9 @@ function sceneTargets(id, time) {
   } else if (id === 'espacio-profundo') {
     T.top.setRGB(0.0015, 0.0022, 0.0085); T.mid.setRGB(0.0038, 0.0046, 0.014); T.bot.setRGB(0.0008, 0.0010, 0.0045);
     T.acc.setRGB(0.002, 0.0015, 0.005); T.star = 0; T.light = 0; T.dust = 0.0;
+  } else if (id === 'respiracion-estelar') {
+    T.top.setRGB(0.0012, 0.0016, 0.0070); T.mid.setRGB(0.0030, 0.0036, 0.0110); T.bot.setRGB(0.0006, 0.0008, 0.0035);
+    T.acc.setRGB(0.0015, 0.0012, 0.004); T.star = 0; T.light = 0; T.dust = 0.0;
   } else if (id === 'llega') {
     T.top.setRGB(0.003, 0.004, 0.016); T.mid.setRGB(0.007, 0.008, 0.026); T.bot.setRGB(0.002, 0.002, 0.010);
     T.acc.setRGB(0.005, 0.002, 0.010); T.star = 0; T.light = 0; T.dust = 0.12;
@@ -706,6 +710,116 @@ function spawnProfMeteor() {
   profMeteorSt.len = 2.6 + rnd() * 1.8;
   profMeteorSt.t = 0;
   profMeteorSt.active = true;
+}
+
+
+// ───────── Respiración estelar (vista aditiva, Ronda 2) ─────────
+// Cielo negro profundo + bóveda sutil + campo estelar 3D (>= 4,5 m, sin polvo) + halo respiratorio lejano (~32 m).
+const respGrp = new THREE.Group(); respGrp.visible = false; scene.add(respGrp);
+const respU = { uTime: { value: 0 }, uAlpha: { value: 0 }, uBright: { value: 1 }, uBreath: { value: 0 }, uDens: { value: 1 }, uPx: { value: 1 } };
+const respDomeMat = new THREE.ShaderMaterial({
+  uniforms: respU, side: THREE.BackSide, depthWrite: false, depthTest: false, transparent: true,
+  vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: [
+    'uniform float uTime, uAlpha, uBright, uBreath; varying vec3 vD;',
+    'float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }',
+    'float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);',
+    ' return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),',
+    '  mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }',
+    'void main(){ vec3 d = normalize(vD);',
+    ' float n = n3(d*2.3 + vec3(0.0, uTime*0.004, 0.0))*0.6 + n3(d*5.1)*0.4;',
+    ' vec3 base = mix(vec3(0.0010,0.0013,0.0050), vec3(0.0030,0.0034,0.0110), smoothstep(-0.4,0.8,d.y));',
+    ' vec3 veil = mix(vec3(0.010,0.012,0.034), vec3(0.008,0.020,0.022), uBreath) * smoothstep(0.45,0.95,n);',
+    ' vec3 c = (base + veil*(0.75+0.25*uBreath)) * uBright;',
+    ' c += (h(d*913.0+uTime)-0.5)/255.0;',
+    ' gl_FragColor = vec4(max(c,0.0), uAlpha); }'].join('\n'),
+});
+const respDome = new THREE.Mesh(new THREE.SphereGeometry(44, 32, 20), respDomeMat);
+respDome.renderOrder = -96; respDome.frustumCulled = false; respGrp.add(respDome);
+
+const RESP_N = 3400, RESP_MIN = 4.6;
+const respStarGeo = (() => {
+  let s = 917; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const P = new Float32Array(RESP_N * 3), C = new Float32Array(RESP_N * 3), Z = new Float32Array(RESP_N), R = new Float32Array(RESP_N), F = new Float32Array(RESP_N);
+  const tcol = (k) => { // temperatura física aproximada (M→O): ámbar → blanco → azul
+    const stops = [[1.0, 0.72, 0.45], [1.0, 0.86, 0.68], [1.0, 0.97, 0.92], [0.90, 0.94, 1.0], [0.70, 0.80, 1.0]];
+    const x = k * 4, i = Math.min(3, Math.floor(x)), f = x - i, a = stops[i], b = stops[i + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  };
+  for (let i = 0; i < RESP_N; i++) {
+    let x, y, z, l; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; l = Math.hypot(x, y, z); } while (l > 1 || l < 0.05);
+    const far = i < RESP_N * 0.6;
+    const dist = far ? 26 + rnd() * 16 : RESP_MIN + Math.pow(rnd(), 0.8) * 21;
+    P[i * 3] = x / l * dist; P[i * 3 + 1] = y / l * dist; P[i * 3 + 2] = z / l * dist;
+    const c = tcol(Math.pow(rnd(), 0.9)); C[i * 3] = c[0]; C[i * 3 + 1] = c[1]; C[i * 3 + 2] = c[2];
+    const mag = Math.pow(rnd(), 3.2);
+    Z[i] = 1.1 + mag * 3.2; R[i] = rnd(); F[i] = far ? 1 : 0;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(Z, 1)); g.setAttribute('aRnd', new THREE.BufferAttribute(R, 1)); g.setAttribute('aFar', new THREE.BufferAttribute(F, 1));
+  g.userData.minDist = RESP_MIN;
+  return g;
+})();
+const respStarMat = new THREE.ShaderMaterial({
+  uniforms: respU, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, vertexColors: true,
+  vertexShader: [
+    'uniform float uBreath, uDens, uPx, uTime; attribute float aSize, aRnd, aFar; varying vec3 vC; varying float vA;',
+    'void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0);',
+    ' float keep = smoothstep(aRnd - 0.08, aRnd + 0.08, uDens);',
+    ' float beat = aFar * uBreath * (0.6 + 0.4*sin(aRnd*40.0));',
+    ' float tw = 0.9 + 0.1*sin(uTime*(0.3+aRnd*0.5) + aRnd*60.0);',
+    ' vC = color; vA = keep * tw * (0.62 + 0.38*beat);',
+    ' gl_PointSize = clamp(aSize * (1.0 + 0.22*beat) * uPx, 1.0, 6.0);',
+    ' gl_Position = projectionMatrix * mv; }'].join('\n'),
+  fragmentShader: [
+    'uniform float uAlpha, uBright; varying vec3 vC; varying float vA;',
+    'void main(){ vec2 q = gl_PointCoord*2.0-1.0; float r2 = dot(q,q); if (r2 > 1.0) discard;',
+    ' float a = exp(-r2*4.0) * vA * uAlpha * uBright; gl_FragColor = vec4(vC*a, a); }'].join('\n'),
+});
+const respStars = new THREE.Points(respStarGeo, respStarMat);
+respStars.renderOrder = -92; respStars.frustumCulled = false; respGrp.add(respStars);
+
+// Halo respiratorio: banda-aurora anular abierta en el horizonte lejano (radio 32 m).
+const respHaloMat = new THREE.ShaderMaterial({
+  uniforms: respU, side: THREE.DoubleSide, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+  vertexShader: 'varying vec2 vUv; varying vec3 vP; void main(){ vUv = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: [
+    'uniform float uTime, uAlpha, uBright, uBreath; varying vec2 vUv; varying vec3 vP;',
+    'void main(){ float ang = atan(vP.z, vP.x);',
+    ' float wav = 0.04*sin(ang*3.0 + uTime*0.05) + 0.03*sin(ang*7.0 - uTime*0.03);',
+    ' float c = 0.42 + 0.10*uBreath + wav; float w = 0.07 + 0.11*uBreath;',
+    ' float band = exp(-pow((vUv.y - c)/w, 2.0));',
+    ' float rays = 0.75 + 0.25*sin(ang*23.0 + vUv.y*6.0 + uTime*0.04);',
+    ' vec3 inh = mix(vec3(0.20,0.22,0.70), vec3(0.12,0.35,0.85), vUv.y);',  // índigo-zafiro
+    ' vec3 exh = mix(vec3(0.85,0.55,0.25), vec3(0.20,0.70,0.68), vUv.y);',  // ámbar cálido-turquesa
+    ' vec3 col = mix(exh, inh, uBreath);',
+    ' float a = band * rays * (0.035 + 0.045*uBreath) * uAlpha * uBright;',
+    ' gl_FragColor = vec4(col*a, a); }'].join('\n'),
+});
+const respHalo = new THREE.Mesh(new THREE.CylinderGeometry(32, 32, 16, 96, 1, true), respHaloMat);
+respHalo.renderOrder = -91; respHalo.frustumCulled = false; respGrp.add(respHalo);
+
+const respState = { alpha: 0, phase: 0, breath: 0, period: 10, minDist: RESP_MIN };
+// Curva fisiológica: inhalación 40 % (coseno suave), exhalación 60 % (coseno suave); continua y sin saltos.
+function respCurve(ph) { const ri = 0.4; return ph < ri ? 0.5 - 0.5 * Math.cos(Math.PI * ph / ri) : 0.5 + 0.5 * Math.cos(Math.PI * (ph - ri) / (1 - ri)); }
+function updateRespiracion(dt, time) {
+  const want = prefs.scene === 'respiracion-estelar' ? 1 : 0;
+  respState.alpha += (want - respState.alpha) * Math.min(1, dt * 1.6);
+  if (respState.alpha < 0.002 && !want) respState.alpha = 0;
+  respGrp.visible = respState.alpha > 0.01;
+  if (!respGrp.visible) return;
+  const spd = SPEED[prefs.speed] ?? 0.4;                       // lento 0.4 · medio 1 · rápido 1.8
+  const target = clamp(11.6 - 2.0 * spd, 8, 13);               // ≈10,8 s · 9,6 s · 8 s
+  respState.period += (target - respState.period) * Math.min(1, dt * 0.25); // cambio de ritmo muy suave
+  respState.phase = (respState.phase + Math.max(0, Math.min(dt, 0.1)) / respState.period) % 1;
+  respState.breath = respCurve(respState.phase);
+  respGrp.position.copy(head);
+  respHalo.position.set(0, -1.5, 0);
+  respU.uTime.value = time; respU.uAlpha.value = respState.alpha; respU.uBreath.value = respState.breath;
+  respU.uBright.value = 0.55 + 0.55 * (prefs.brightness ?? 1);
+  respU.uDens.value = clamp(0.35 + 0.6 * (prefs.density ?? 1) * quality, 0.3, 1.05);
+  respU.uPx.value = Math.min(2, renderer.getPixelRatio ? renderer.getPixelRatio() : 1);
 }
 
 let profAlpha = 0;
@@ -2897,6 +3011,7 @@ function update(dt, time) {
   const expOn = env.expand > 0.01;
   expStars.visible = expNeb.visible = expOn;
   if (typeof updateProfundo === 'function') updateProfundo(dt, time);
+  if (typeof updateRespiracion === 'function') updateRespiracion(dt, time);
   if (typeof updateLlega === 'function') updateLlega(dt, time);
   if (expOn) {
     expStars.position.copy(head); expNeb.position.copy(head);
@@ -2921,7 +3036,7 @@ function update(dt, time) {
     handMat.uniforms.uAlpha.value = hA * gHm * mdA * atA; handMatM.uniforms.uAlpha.value = hA * gPw * mdA * atA; }
   dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf * gDm;
   updateTorso(ex, pf * ori.body, br);
-  if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
+  if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
   corePf = pf * ori.body;
   updateBody(dt, time, ex);
   updateHands(dt, time, ex);
@@ -3364,9 +3479,10 @@ const vrMenu = (() => {
       });
       button(36, 314, 376, 50, 'Atravesar y ser el lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 16, icon: 'atravesar', act: () => chooseScene('atravesar') });
       button(416, 314, 368, 50, 'Orilla', { sel: isOri(prefs.scene), small: true, fs: 18, icon: 'orilla', act: () => chooseScene(isOri(prefs.oriLast) ? prefs.oriLast : 'orilla') });
-      button(36, 370, 248, 50, 'Espacio profundo', { sel: prefs.scene === 'espacio-profundo', small: true, fs: 15, icon: 'espacio-profundo', act: () => chooseScene('espacio-profundo') });
-      button(292, 370, 248, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 14, icon: 'llega', act: () => chooseScene('llega') });
-      button(548, 370, 236, 50, 'Cosmos', { sel: isCos(prefs.scene), small: true, fs: 17, icon: 'cosmos', act: () => chooseScene(isCos(prefs.cosLast) ? prefs.cosLast : 'cosmos-real') });
+      button(36, 370, 184, 50, 'Espacio profundo', { sel: prefs.scene === 'espacio-profundo', small: true, fs: 14, act: () => chooseScene('espacio-profundo') });
+      button(224, 370, 184, 50, 'Respiración estelar', { sel: prefs.scene === 'respiracion-estelar', small: true, fs: 14, act: () => chooseScene('respiracion-estelar') });
+      button(412, 370, 184, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 14, act: () => chooseScene('llega') });
+      button(600, 370, 184, 50, 'Cosmos', { sel: isCos(prefs.scene), small: true, fs: 16, act: () => chooseScene(isCos(prefs.cosLast) ? prefs.cosLast : 'cosmos-real') });
       let yb = 428;
       if (prefs.scene === 'atravesar') {
         button(36, 428, 376, 46, 'Plaza', { sel: prefs.atravesarVar === 'plaza', small: true, act: () => chooseAtravesarVar('plaza') });
@@ -3850,4 +3966,4 @@ checkXR();
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

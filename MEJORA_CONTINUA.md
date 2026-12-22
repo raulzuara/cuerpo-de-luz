@@ -39,3 +39,34 @@ Dar un salto visual y de confort estéreo a la vista **«Espacio profundo»** su
 
 ### Idea de herramienta/recurso externo útil
 - **Mapas estelares HDR/EXR reales (p. ej. ESO/NASA Deep Star Map en formato KTX2/Basis Universal)**: permitiría cargar fondos astronómicos de altísima precisión en GPU con compresión nativa para Quest (mucho menos VRAM que JPG 4K), si más adelante queremos llevar «Cosmos real» a resolución de telescopio.
+
+---
+
+## Ronda 2 · 2026-12-22 16:44 CET
+
+### Decisión tomada
+Crear la nueva vista aditiva **«Respiración estelar»** (`respiracion-estelar`): cielo negro profundo con guía respiratoria cósmica sin texto. No se toca ninguna vista existente (Espacio profundo, Universo, etc. conservan su código y comportamiento).
+
+### Cambios realizados
+1. `main.js`: nuevo grupo `respGrp` independiente con bóveda (esfera 44 m, ruido de valor 3D ligero, dithering anti-banding), 3.400 estrellas 3D (60 % a 26–42 m, 40 % a 4,6–26 m; mínimo real 4,62 m) con temperatura de color física ámbar→blanco→azul, y halo-aurora anular abierto a 32 m en el horizonte (índigo-zafiro al inhalar, ámbar-turquesa al exhalar, aditivo, una sola capa).
+2. Curva respiratoria fisiológica continua (inhalar 40 % / exhalar 60 %, cosenos suaves): las estrellas lejanas crecen y brillan suavemente al inhalar y se recogen al exhalar.
+3. Controles: Brillo → cielo, estrellas y halo; Densidad → filtrado suave por estrella (umbral smoothstep, sin popping); Velocidad → periodo 10,8 s (lento, por defecto) · 9,6 s (medio) · 8 s (rápido), con transición de ritmo muy lenta.
+4. `sceneTargets('respiracion-estelar')`: `dust = 0`, sin torso (manos intactas). Fundido de entrada/salida suave (alpha exponencial) y `respGrp.visible=false` fuera de la vista.
+5. Menús: botón en `#opt-scene` de `index.html`; en el menú VR, la fila de y=370 pasa a 4 botones de 184 px (Espacio profundo · Respiración estelar · Universo que llega · Cosmos) sin solapes. URL `?fondo=respiracion`.
+
+### Verificación
+- `node --check main.js`: OK.
+- Playwright + Chromium (SwiftShader WebGL): 0 pageerror, 0 console.error, `gl.getError() = 0`.
+- `respGrp.visible = true`, 3.400 estrellas, distancia mínima 4,621 m, `env.dust → 0`.
+- Ciclo: muestreo 12 s → breath 0,70→0,996→0,003→0,04, sin NaN, periodo 10,4→10,75 s convergiendo.
+- `#gear` → `#panel.open` con el nuevo botón (0 solapes); `vrMenu.toggle()` abre (`isOpen = true`).
+- Recorrido de 12 vistas (negro, universo, espacio-profundo, blanco, tonos, expansion, llega, abierto, atravesar, orilla, cosmos-real, respiración): 0 errores; el grupo nuevo se apaga en las demás.
+
+### Siguientes hipótesis de mayor valor
+1. Paisaje sonoro Web Audio sincronizado con la respiración (drone suave que sube al inhalar), solo con sonido activado.
+2. Patrones respiratorios seleccionables en VR (4-6, 5-5 coherencia, 4-7-8) con retenciones suaves.
+3. Háptica muy suave del mando al inicio de cada inhalación (opcional) para cerrar los ojos.
+
+### Idea de herramienta/recurso externo
+- Meta Quest Developer Hub / OVR Metrics Tool para medir fps y GPU reales en las gafas en lugar de SwiftShader.
+
