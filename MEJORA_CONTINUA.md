@@ -415,3 +415,35 @@ Implementar la hipótesis #3 de la Ronda 10 como nueva vista espacial **100 % ad
 1. **Preset «Mi favorito»** en `localStorage` (escena, ritmo, sonido, presencia, temporizador, brillo, volumen) en 1 toque.
 2. **Aurora que respira**: modular de forma casi imperceptible la intensidad de las cortinas con el ritmo respiratorio elegido (4-6 / 5-5 / 4-7-8), reutilizando la lógica de Respiración estelar.
 3. **Transición de presencia al final del temporizador** (Plena → Sutil → Solo entorno) para profundizar la disolución final.
+---
+
+## Ronda 12 · 2026-12-22 21:48 CET
+
+### Decisión tomada
+Implementar la hipótesis #1 de la Ronda 11: **Preset personalizable «Mi favorito» en 1 toque guardado en `localStorage`**, accesible tanto desde el menú VR (pestaña *Sesión*) como desde el panel 2D (`#sec-presets`) y por URL (`?preset=mi-favorito`), para que Raúl pueda memorizar y relanzar su combinación exacta (escena, presencia del cuerpo de luz, ritmo y háptica respiratoria, paisaje cósmico/sonido, brillo, volumen y temporizador) sin repetir ajustes al ponerse las Quest.
+
+### Cambios realizados
+- **Persistencia y saneado (`main.js`)**:
+  - Nueva clave dedicada `FAV_STORE = 'cuerpo-de-luz-favorito'` con `sanitizeFavorite(raw)` y `loadFavoritePreset()` para validar de forma defensiva escena (`SCENES`), presencia (`plena` / `sutil` / `entorno`), ritmo respiratorio (`4-6` / `5-5` / `4-7-8`), háptica, paisaje cósmico, sonido (respetando favoritos guardados en silencio), brillo, volumen y temporizador (`0 / 5 / 10 / 15 / 20`).
+  - Helpers `saveFavoritePreset()`, `clearFavoritePreset()`, `getPresetDef(id)`, `formatFavoriteShort(fav)` y `formatFavoriteSummary(fav)`, integrados en `applySessionPreset`, `choosePaisaje`, `chooseRespRitmo` y `?preset=mi-favorito` (alias `favorito`).
+  - Expuestos `FAVORITE_PRESET_ID`, `saveFavoritePreset`, `clearFavoritePreset` y getter `favoritePreset` en `window.__cuerpoLuz`.
+- **Menú VR (`vrMenu`, pestaña *Sesión*, lienzo 820×580)**:
+  - Reorganizada la fila superior (`y=196, h=54`) para alojar los 4 presets fijos (`w=132`) junto al bloque de favorito (`x=588..784`):
+    - Sin favorito guardado: botón amplio `★ Guardar favorito` (`196×54`) que memoriza el ajuste actual en 1 toque.
+    - Con favorito guardado: botón `★ Favorito` (`128×54`, con resumen corto de escena + duración/presencia y marca `✓` cuando está activo) + botón `★+ Guardar` (`62×54`) para sobrescribirlo con confirmación visual breve (`✓ Guardado`).
+  - **0 solapes** y todos los botones dentro de 820×580 sin mover ninguna otra fila de la pestaña *Sesión*.
+- **Panel 2D (`index.html`, `main.js`)**:
+  - Añadidos `#btn-fav-apply` (`data-preset="mi-favorito"`, deshabilitado hasta guardar el primero) y `#btn-fav-save` (`Guardar actual como ★` / `Actualizar ★`) en `#opt-presets`, sincronizados bidireccionalmente con `vrMenu` y mostrando el resumen completo en `#v-preset`.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: exit `0`.
+- **Playwright-core + Google Chrome headless (WebGL SwiftShader)** contra servidor HTTP local efímero (cerrado al terminar): **0 pageerror, 0 console.error, gl.getError() = 0**.
+- **Panel 2D**: `#gear` → `#panel.open`; guardado y restauración verificados campo a campo (`aurora-cosmica`, `entorno`, `4-7-8`, `respHaptica: false`, `paisajeCosmico: true`, `brillo: 0.7`, `volumen: 0.4`, `timer: 15 min`); cambio manual desmarca `activePreset`; favorito en silencio (`sound: false`) conserva el silencio al restaurar.
+- **Persistencia y URL**: recarga con `?preset=mi-favorito` restaura el favorito guardado desde `localStorage` con `glErr: 0`; JSON corrupto en `localStorage` degrada limpiamente a `null`.
+- **Menú VR (`?menu3d=1`)**: **0 solapes y 0 botones fuera de 820×580** en las 5 configuraciones de *Sesión* probadas (con/sin favorito, idle/running, Personalizada y Guiada: 28–29 botones); pulsación VR de `★ Guardar favorito`, `★ Favorito` y `★+ Guardar` verificadas; `toggle()` cierra y reabre limpio.
+- **Barrido de regresión**: `negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `playa-16k`, `orilla-real`, `cosmos-real` → `gl.getError() = 0`; `espacio-profundo` intacto (**4100 estrellas**) y `aurora-cosmica` intacta (**2600 estrellas**, distancia mínima **6,83 m**).
+
+### Hipótesis de mayor valor para la Ronda 13
+1. **Aurora que respira**: modular de forma muy suave y orgánica la luminosidad y ondulación de las cortinas de *Aurora cósmica* con el ritmo respiratorio activo (`4-6` / `5-5` / `4-7-8`), con botón opcional para activarlo sin alterar la versión serena por defecto.
+2. **Transición automática de presencia al final del temporizador**: opción suave para bajar de *Plena* → *Sutil* en los últimos minutos y a *Solo entorno* en el cierre armónico, profundizando la disolución final.
+3. **Nueva vista aditiva «Nebulosa lejana» o «Cúpula de polvo galáctico»**: nube volumétrica muy sutil con paralaje estéreo a 15–90 m y estrellas lejanas (> 6 m) para ampliar las vistas negras profundas.

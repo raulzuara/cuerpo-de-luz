@@ -131,8 +131,73 @@ const SESSION_PRESETS = {
   'pausa-5': { id: 'pausa-5', label: 'Playa · 5 min', vrTitle: "Playa · 5'", vrSub: '16K · Solo entorno', scene: 'playa-16k', presencia: 'entorno', paisajeCosmico: false, timer: 5 },
 };
 const SESSION_PRESET_IDS = ['espacio-10', 'coherencia-5', 'dormir-15', 'pausa-5'];
+const FAV_STORE = 'cuerpo-de-luz-favorito';
+const FAVORITE_PRESET_ID = 'mi-favorito';
+const PRESENCIA_IDS = ['plena', 'sutil', 'entorno'];
+function sanitizeFavorite(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const sc = typeof raw.scene === 'string' && SCENES.includes(raw.scene) ? raw.scene : null;
+  if (!sc) return null;
+  const pr = PRESENCIA_IDS.includes(raw.presencia) ? raw.presencia : 'plena';
+  const rr = RESP_RHYTHM_IDS.includes(raw.respRitmo) ? raw.respRitmo : '4-6';
+  const rh = raw.respHaptica !== false;
+  const pc = !!raw.paisajeCosmico;
+  const sn = pc ? true : (raw.sound !== false);
+  const brRaw = Number.isFinite(+raw.brightness) ? +raw.brightness : 1;
+  const br = Math.round(Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, brRaw)) * 100) / 100;
+  const volRaw = Number.isFinite(+raw.volume) ? +raw.volume : 0.2;
+  const vol = Math.round(Math.min(VOLUME_MAX, Math.max(VOLUME_MIN, volRaw)) * 100) / 100;
+  const tmRaw = parseInt(raw.timer, 10);
+  const tm = SESSION_TIMER_MINS.includes(tmRaw) ? tmRaw : 0;
+  const savedAt = typeof raw.savedAt === 'string' ? raw.savedAt : null;
+  return { id: FAVORITE_PRESET_ID, scene: sc, presencia: pr, respRitmo: rr, respHaptica: rh, paisajeCosmico: pc, sound: sn, brightness: br, volume: vol, timer: tm, savedAt };
+}
+function loadFavoritePreset() {
+  try { return sanitizeFavorite(JSON.parse(localStorage.getItem(FAV_STORE) || 'null')); } catch (e) { return null; }
+}
+let favoritePreset = loadFavoritePreset();
+let favSavedUntil = 0;
+let _favFlashTimer = null;
+const FAV_SCENE_SHORT = {
+  'espacio-profundo': 'Espacio',
+  'respiracion-estelar': 'Resp.',
+  'horizonte-nocturno': 'Horizonte',
+  'aurora-cosmica': 'Aurora',
+  'playa-16k': 'Playa 16K',
+  'orilla-real': 'Orilla',
+  'cosmos-real': 'Cosmos',
+  'blanco': 'Blanco',
+  'tonos': 'Tonos',
+  'expansion': 'Expansión',
+  'llega': 'Universo',
+  'abierto': 'Abierto',
+  'atravesar': 'Lugar',
+};
+function formatFavoriteShort(fav) {
+  if (!fav) return 'Sin guardar';
+  const base = FAV_SCENE_SHORT[fav.scene] || (SCENE_NAMES[fav.scene] || fav.scene);
+  const sc = base.length > 10 ? base.slice(0, 9) + '…' : base;
+  if (fav.timer > 0) return sc + " · " + fav.timer + "'";
+  const pShort = fav.presencia === 'entorno' ? 'Ent.' : fav.presencia === 'sutil' ? 'Sutil' : 'Plena';
+  return sc + ' · ' + pShort;
+}
+function formatFavoriteSummary(fav) {
+  if (!fav) return '';
+  const scName = SCENE_NAMES[fav.scene] || fav.scene;
+  const presLabel = fav.presencia === 'entorno' ? 'Solo entorno' : fav.presencia === 'sutil' ? 'Sutil' : 'Plena';
+  const parts = [scName, presLabel];
+  if (fav.timer > 0) parts.push(fav.timer + ' min');
+  parts.push(Math.round(fav.brightness * 100) + '%');
+  return parts.join(' · ');
+}
+function getPresetDef(id) {
+  const k = String(id || '').trim().toLowerCase();
+  if (k === FAVORITE_PRESET_ID || k === 'favorito') return favoritePreset;
+  return SESSION_PRESETS[k] || null;
+}
 const initialPresetId = (() => {
   const pp = (params.get('preset') || '').trim().toLowerCase();
+  if (pp === FAVORITE_PRESET_ID || pp === 'favorito') return FAVORITE_PRESET_ID;
   return SESSION_PRESET_IDS.includes(pp) ? pp : null;
 })();
 let activePreset = null;
@@ -4368,9 +4433,46 @@ const sessionTimer = (() => {
   };
 })();
 function setSessionTimer(mins, opts) { sessionTimer.start(mins, opts); }
+function saveFavoritePreset() {
+  const snap = sanitizeFavorite({
+    scene: prefs.scene,
+    presencia: typeof bodyPresence !== 'undefined' && bodyPresence ? bodyPresence.mode : 'plena',
+    respRitmo: prefs.respRitmo,
+    respHaptica: prefs.respHaptica,
+    paisajeCosmico: prefs.paisajeCosmico,
+    sound: prefs.sound,
+    brightness: prefs.brightness,
+    volume: prefs.volume,
+    timer: (typeof sessionTimer !== 'undefined' && sessionTimer && sessionTimer.phase !== 'idle') ? sessionTimer.minutes : 0,
+    savedAt: new Date().toISOString(),
+  });
+  if (!snap) return null;
+  favoritePreset = snap;
+  try { localStorage.setItem(FAV_STORE, JSON.stringify(snap)); } catch (e) {}
+  activePreset = FAVORITE_PRESET_ID;
+  favSavedUntil = performance.now() + 2200;
+  if (_favFlashTimer) clearTimeout(_favFlashTimer);
+  _favFlashTimer = setTimeout(() => {
+    _favFlashTimer = null;
+    if (typeof syncPresetsUI === 'function') syncPresetsUI();
+    if (typeof vrMenu !== 'undefined' && vrMenu && vrMenu.dirty) vrMenu.dirty();
+  }, 2300);
+  if (typeof syncPresetsUI === 'function') syncPresetsUI();
+  if (typeof vrMenu !== 'undefined' && vrMenu && vrMenu.dirty) vrMenu.dirty();
+  return snap;
+}
+function clearFavoritePreset() {
+  favoritePreset = null;
+  favSavedUntil = 0;
+  if (_favFlashTimer) { clearTimeout(_favFlashTimer); _favFlashTimer = null; }
+  try { localStorage.removeItem(FAV_STORE); } catch (e) {}
+  if (activePreset === FAVORITE_PRESET_ID) activePreset = null;
+  if (typeof syncPresetsUI === 'function') syncPresetsUI();
+  if (typeof vrMenu !== 'undefined' && vrMenu && vrMenu.dirty) vrMenu.dirty();
+  return true;
+}
 function applySessionPreset(id, opts) {
-  const key = String(id || '').trim().toLowerCase();
-  const p = SESSION_PRESETS[key];
+  const p = getPresetDef(id);
   if (!p) return false;
   const fromUrl = !!(opts && opts.fromUrl);
   _applyingPreset = true;
@@ -4378,15 +4480,26 @@ function applySessionPreset(id, opts) {
   try {
     activePreset = p.id;
     if (p.respRitmo) chooseRespRitmo(p.respRitmo);
+    if (typeof p.respHaptica === 'boolean') chooseRespHaptica(p.respHaptica);
     chooseScene(p.scene);
     setBodyPresence(p.presencia, fromUrl);
-    if (fromUrl) {
-      prefs.paisajeCosmico = !!p.paisajeCosmico;
-      if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true;
-      audio.applyPrefs();
-    } else {
-      choosePaisaje(!!p.paisajeCosmico);
+    if (typeof p.brightness === 'number') {
+      prefs.brightness = Math.round(Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, p.brightness)) * 100) / 100;
     }
+    if (typeof p.volume === 'number') {
+      prefs.volume = Math.round(Math.min(VOLUME_MAX, Math.max(VOLUME_MIN, p.volume)) * 100) / 100;
+    }
+    prefs.paisajeCosmico = !!p.paisajeCosmico;
+    if (typeof p.sound === 'boolean') {
+      prefs.sound = prefs.paisajeCosmico ? true : p.sound;
+    } else if (prefs.paisajeCosmico && !prefs.sound) {
+      prefs.sound = true;
+    }
+    if (!fromUrl) {
+      if (prefs.sound || prefs.paisajeCosmico) unlockAudio();
+      savePrefs();
+    }
+    audio.applyPrefs();
     setSessionTimer(p.timer > 0 ? p.timer : 0);
   } finally {
     _applyingPreset = false;
@@ -4429,7 +4542,7 @@ function nudgeVolume(delta) {
   }
   return setVolume(cur + d);
 }
-function choosePaisaje(on) { prefs.paisajeCosmico = !!on; if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true; if (activePreset && SESSION_PRESETS[activePreset] && !!SESSION_PRESETS[activePreset].paisajeCosmico !== prefs.paisajeCosmico) clearActivePreset(); unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
+function choosePaisaje(on) { prefs.paisajeCosmico = !!on; if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true; const ap = activePreset ? getPresetDef(activePreset) : null; if (ap && !!ap.paisajeCosmico !== prefs.paisajeCosmico) clearActivePreset(); unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseRespRitmo(id) {
   if (!RESP_RHYTHM_IDS.includes(id)) return;
   const prev = prefs.respRitmo;
@@ -4446,7 +4559,8 @@ function chooseRespRitmo(id) {
     respState.stage = ev.stage;
     respState._prevStage = ev.stage;
   }
-  if (activePreset && SESSION_PRESETS[activePreset] && SESSION_PRESETS[activePreset].respRitmo && SESSION_PRESETS[activePreset].respRitmo !== id) clearActivePreset();
+  const ap = activePreset ? getPresetDef(activePreset) : null;
+  if (ap && ap.respRitmo && ap.respRitmo !== id) clearActivePreset();
   savePrefs(); ui.sync(); vrMenu.dirty();
 }
 function chooseRespHaptica(on) {
@@ -4725,9 +4839,17 @@ const vrMenu = (() => {
       SESSION_PRESET_IDS.forEach((pid, k) => {
         const pr = SESSION_PRESETS[pid];
         const sel = activePreset === pid;
-        const x = 36 + k * 189;
-        button(x, 196, 181, 54, (sel ? '✓ ' : '') + pr.vrTitle, { sel, fs: 15, sub: pr.vrSub, subFs: 11, act: () => applySessionPreset(pid) });
+        const x = 36 + k * 138;
+        button(x, 196, 132, 54, (sel ? '✓ ' : '') + pr.vrTitle, { sel, fs: 13, sub: pr.vrSub, subFs: 10, act: () => applySessionPreset(pid) });
       });
+      const favFlash = performance.now() < favSavedUntil;
+      if (!favoritePreset) {
+        button(588, 196, 196, 54, '★ Guardar favorito', { fs: 14, sub: 'Memoriza tu ajuste actual', subFs: 10, act: () => saveFavoritePreset() });
+      } else {
+        const favSel = activePreset === FAVORITE_PRESET_ID;
+        button(588, 196, 128, 54, (favSel ? '✓ ' : '★ ') + 'Favorito', { sel: favSel, fs: 13, sub: favFlash ? 'Guardado ✓' : formatFavoriteShort(favoritePreset), subFs: 10, act: () => applySessionPreset(FAVORITE_PRESET_ID) });
+        button(722, 196, 62, 54, favFlash ? '✓' : '★+', { sel: favFlash, fs: 14, sub: favFlash ? 'Hecho' : 'Guardar', subFs: 9, act: () => saveFavoritePreset() });
+      }
       rr(36, 258, 748, 56, 15);
       g.fillStyle = st === 'completed' ? 'rgba(130,175,255,0.16)' : 'rgba(255,255,255,0.05)';
       g.fill();
@@ -5276,15 +5398,30 @@ const ui = (() => {
     choosePaisaje(b.getAttribute('data-paisaje') === 'on');
   });
   const optPresets = $('opt-presets');
+  const btnFavApply = $('btn-fav-apply');
+  const btnFavSave = $('btn-fav-save');
   syncPresetsUI = () => {
     if (optPresets) setPressed(optPresets, 'data-preset', activePreset || '');
+    const favFlash = performance.now() < favSavedUntil;
+    if (btnFavApply) {
+      btnFavApply.disabled = !favoritePreset;
+      btnFavApply.textContent = favoritePreset ? ('★ Mi favorito · ' + formatFavoriteShort(favoritePreset)) : '★ Mi favorito (sin guardar)';
+      btnFavApply.title = favoritePreset ? formatFavoriteSummary(favoritePreset) : 'Guarda primero tu combinación actual';
+    }
+    if (btnFavSave) {
+      btnFavSave.textContent = favFlash ? '✓ Guardado en ★' : (favoritePreset ? 'Actualizar ★' : 'Guardar actual como ★');
+    }
     const vpr = $('v-preset');
-    if (vpr) vpr.textContent = activePreset && SESSION_PRESETS[activePreset] ? SESSION_PRESETS[activePreset].vrSub : '';
+    if (vpr) {
+      if (activePreset === FAVORITE_PRESET_ID && favoritePreset) vpr.textContent = formatFavoriteSummary(favoritePreset);
+      else vpr.textContent = activePreset && SESSION_PRESETS[activePreset] ? SESSION_PRESETS[activePreset].vrSub : '';
+    }
   };
   if (optPresets) optPresets.addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-preset]'); if (!b) return;
+    const b = e.target.closest('button[data-preset]'); if (!b || b.disabled) return;
     applySessionPreset(b.getAttribute('data-preset'));
   });
+  if (btnFavSave) btnFavSave.addEventListener('click', () => saveFavoritePreset());
   syncPresetsUI();
   const optPres = $('opt-presencia');
   syncPresenceUI = () => { if (optPres) setPressed(optPres, 'data-presencia', bodyPresence.mode); const vp = $('v-presencia'); if (vp) vp.textContent = BODY_PRESENCE_MODES[bodyPresence.mode].label; };
@@ -5331,4 +5468,4 @@ checkXR();
 }
 renderer.setAnimationLoop(frame);
 
-window.__cuerpoLuz = { setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
