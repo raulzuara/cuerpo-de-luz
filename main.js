@@ -98,6 +98,13 @@ prefs.sound = prefs.sound !== false && prefs.sound !== 0 && prefs.sound !== 'off
 prefs.paisajeCosmico = prefs.paisajeCosmico === true || prefs.paisajeCosmico === 1 || prefs.paisajeCosmico === 'on';
 if (params.get('paisaje') === '1' || params.get('paisaje') === 'on') prefs.paisajeCosmico = true;
 if (params.get('paisaje') === '0' || params.get('paisaje') === 'off') prefs.paisajeCosmico = false;
+const SESSION_TIMER_MINS = [0, 5, 10, 15, 20];
+const initialTimerMin = (() => {
+  const tp = (params.get('timer') || params.get('temporizador') || '').trim().toLowerCase();
+  if (!tp || tp === '0' || tp === 'off' || tp === 'no') return 0;
+  const n = parseInt(tp, 10);
+  return SESSION_TIMER_MINS.includes(n) ? n : 0;
+})();
 if (prefs.mode !== 'auto') prefs.mode = String(Math.max(0, Math.min(3, parseInt(prefs.mode, 10) || 0)));
 function savePrefs() { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch (e) {} }
 function motion() { return SPEED[prefs.speed] || 0.4; }
@@ -3366,6 +3373,7 @@ function update(dt, time) {
   updateCores(dt, time, pulse);
   updateGuidedBody(dt, time, pf, br);
   updateMirror();
+  if (typeof sessionTimer !== 'undefined') sessionTimer.update(dt);
   vrMenu.update(dt, time);
   if (typeof ui !== 'undefined' && ui) ui.tickGuide();
   const dens = prefs.density * quality;
@@ -3460,6 +3468,15 @@ const audio = (() => {
     enabled: false, active: false, sceneWeight: 0, duck: 1, breath: 0,
     filterHz: 240, gain: 0.85, breezePan: 0, master: 0,
   };
+  const bellState = {
+    count: 0, lastAt: null, playing: false,
+    partials: [216, 217.5, 432, 648.6, 864.8],
+  };
+  function timerAtten() {
+    return (typeof sessionTimer !== 'undefined' && sessionTimer)
+      ? clamp(finite(sessionTimer.audioAtten, 1), 0, 1)
+      : 1;
+  }
 
   function ok() { return !!(window.AudioContext || window.webkitAudioContext); }
 
@@ -3538,11 +3555,12 @@ const audio = (() => {
     cState.active = cosmicOn;
     cState.sceneWeight = sw;
     cState.duck = duck;
-    cState.master = cosmicOn ? COSMIC_MASTER * vol : 0;
+    const tAtt = timerAtten();
+    cState.master = cosmicOn ? COSMIC_MASTER * vol * tAtt : 0;
 
     if (!ctx) return;
     const tau = Math.max(0.08, finite(sec, 0.25));
-    if (master) smooth(master.gain, bodyOn ? MASTER * vol : 0, tau);
+    if (master) smooth(master.gain, bodyOn ? MASTER * vol * tAtt : 0, tau);
     if (bodyMix) {
       const soften = cosmicOn && (prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno') ? 0.35 : 1.0;
       smooth(bodyMix.gain, soften, 0.65);
@@ -3786,27 +3804,91 @@ const audio = (() => {
       cState.breath = rw > 0.01 ? rb : amb;
       cState.filterHz = fHz;
       cState.gain = bGain;
+      const tAtt = timerAtten();
+      const bodyOn = soundOn && !gOn;
       cState.breezePan = panVal;
-      cState.master = cosmicOn ? COSMIC_MASTER * vol : 0;
+      cState.master = cosmicOn ? COSMIC_MASTER * vol * tAtt : 0;
 
+      if (master) smooth(master.gain, bodyOn ? MASTER * vol * tAtt : 0, tAtt < 0.99 ? 0.35 : 0.25);
       smooth(cosmicBreathFilter.frequency, fHz, 0.12);
       smooth(cosmicBreathGain.gain, bGain, 0.12);
       smooth(breezeBp.frequency, bpHz, 0.16);
       if (breezePan && breezePan.pan) smooth(breezePan.pan, panVal, 0.2);
       smooth(cosmicSceneGain.gain, sw, 0.85);
       smooth(cosmicDuckGain.gain, duck, duck < 1 ? 0.35 : 0.75);
-      smooth(cosmicMaster.gain, cState.master, cosmicOn ? 0.45 : 0.32);
+      smooth(cosmicMaster.gain, cState.master, tAtt < 0.99 ? 0.35 : (cosmicOn ? 0.45 : 0.32));
 
-      // Destellos armónicos cristalinos espaciados (solo cuando el paisaje cósmico está activo y no atenuado por voz)
-      if (cosmicOn && sw >= 0.7 && duck > 0.5 && t >= nextChimeTime) {
+      // Destellos armónicos cristalinos espaciados (solo cuando el paisaje cósmico está activo y no atenuado por voz ni cierre)
+      if (cosmicOn && sw >= 0.7 && duck > 0.5 && tAtt > 0.25 && t >= nextChimeTime) {
         triggerChime(t);
         nextChimeTime = t + 7.5 + ((chimeCount * 2.3) % 5.5);
       }
     } catch (e) {}
   }
 
+  function playClosingBell() {
+    const vol = clamp(finite(prefs.volume, 0.2), 0, 1);
+    if (prefs.sound === false || vol <= 0) return false;
+    if (!started) arm();
+    if (!ctx || failed) return false;
+    try {
+      if (ctx.state === 'suspended') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+      const now = ctx.currentTime;
+      const peak = clamp(0.08 + 0.14 * vol, 0.05, 0.22);
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(1.0, now);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1400, now);
+      lp.frequency.exponentialRampToValueAtTime(520, now + 6.5);
+      lp.Q.value = 0.55;
+      bus.connect(lp);
+      lp.connect(ctx.destination);
+
+      // Cuenco armónico cálido binaural (216/217.5 Hz + armónicos 2x, 3x, 4x)
+      const partials = [
+        { f: 216.0, a: 0.48, dec: 7.4, pan: -0.35 },
+        { f: 217.5, a: 0.44, dec: 7.2, pan: 0.35 },
+        { f: 432.0, a: 0.20, dec: 5.4, pan: -0.18 },
+        { f: 648.6, a: 0.09, dec: 3.9, pan: 0.22 },
+        { f: 864.8, a: 0.04, dec: 2.5, pan: 0.0 },
+      ];
+      const maxDur = 8.4;
+      for (const pt of partials) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(pt.f, now);
+        const g = ctx.createGain();
+        const amp = Math.max(0.0002, peak * pt.a);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(amp, now + 0.18);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18 + pt.dec);
+        let dest = bus;
+        if (ctx.createStereoPanner) {
+          const sp = ctx.createStereoPanner();
+          sp.pan.setValueAtTime(pt.pan, now);
+          sp.connect(bus);
+          dest = sp;
+        }
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(now);
+        osc.stop(now + maxDur);
+      }
+      bellState.count++;
+      bellState.lastAt = performance.now();
+      bellState.playing = true;
+      setTimeout(() => {
+        bellState.playing = false;
+        try { bus.disconnect(); lp.disconnect(); } catch (e) {}
+      }, Math.round(maxDur * 1000) + 120);
+      return true;
+    } catch (e) { return false; }
+  }
+
   return {
-    arm, update,
+    arm, update, playClosingBell,
+    get bell() { return { count: bellState.count, lastAt: bellState.lastAt, playing: bellState.playing, partials: bellState.partials }; },
     applyPrefs() { try { applyMute(0.22); } catch (e) {} },
     get started() { return started; },
     get failed() { return failed; },
@@ -3853,10 +3935,236 @@ window.addEventListener('pointerdown', unlockAudio, { capture: true });
 window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
 window.addEventListener('keydown', unlockAudio, { capture: true });
 
+/* ------------------------------------------- temporizador suave de sesión */
+const sessionTimer = (() => {
+  const FADE_WINDOW = 14;      // últimos 14 s: atenuación progresiva del paisaje sonoro y preludio visual
+  const MAX_DIM = 0.72;        // velo sereno (~28 % de brillo residual, nunca destello blanco)
+  const veilMat = new THREE.MeshBasicMaterial({
+    color: 0x02040a, side: THREE.BackSide, transparent: true, opacity: 0,
+    depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  const veilMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 14), veilMat);
+  veilMesh.renderOrder = 40;
+  veilMesh.frustumCulled = false;
+  veilMesh.visible = false;
+  scene.add(veilMesh);
+  const _camPos = new THREE.Vector3();
+
+  let minutes = 0;
+  let lastMinutes = 10;
+  let durationSec = 0;
+  let elapsedSec = 0;
+  let remainingSec = 0;
+  let phase = 'idle';          // 'idle' | 'running' | 'fading' | 'completed'
+  let audioAtten = 1;
+  let visualDim = 0;
+  let targetDim = 0;
+  let veilDismissed = false;
+  let bellTriggered = false;
+  let bellCount = 0;
+  let hapticTriggered = false;
+  let hapticCount = 0;
+  let lastHaptic = null;
+  let lastShownSec = -1;
+
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.ceil(Number.isFinite(sec) ? sec : 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+  }
+
+  function pulseTimerHaptics() {
+    let pulsed = false;
+    try {
+      const sess = renderer.xr && renderer.xr.getSession && renderer.xr.getSession();
+      if (!sess || !sess.inputSources) return false;
+      for (const src of sess.inputSources) {
+        const gp = src && src.gamepad;
+        if (!gp) continue;
+        const ha = gp.hapticActuators && gp.hapticActuators[0];
+        if (ha && typeof ha.pulse === 'function') {
+          ha.pulse(0.14, 120);
+          pulsed = true;
+        } else if (gp.vibrationActuator && typeof gp.vibrationActuator.playEffect === 'function') {
+          gp.vibrationActuator.playEffect('dual-rumble', { duration: 120, weakMagnitude: 0.14, strongMagnitude: 0.08 });
+          pulsed = true;
+        }
+      }
+      if (pulsed) {
+        hapticCount++;
+        lastHaptic = { intensity: 0.14, duration: 120, at: performance.now() };
+        setTimeout(() => {
+          try {
+            const s2 = renderer.xr && renderer.xr.getSession && renderer.xr.getSession();
+            if (!s2 || !s2.inputSources) return;
+            for (const src of s2.inputSources) {
+              const ha = src && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0];
+              if (ha && typeof ha.pulse === 'function') ha.pulse(0.07, 80);
+            }
+          } catch (e) {}
+        }, 380);
+      }
+    } catch (e) {}
+    return pulsed;
+  }
+
+  function notify() {
+    if (typeof ui !== 'undefined' && ui && ui.sync) ui.sync();
+    if (typeof vrMenu !== 'undefined' && vrMenu && vrMenu.dirty) vrMenu.dirty();
+  }
+
+  function cancel() {
+    minutes = 0;
+    durationSec = 0;
+    elapsedSec = 0;
+    remainingSec = 0;
+    phase = 'idle';
+    targetDim = 0;
+    veilDismissed = false;
+    bellTriggered = false;
+    hapticTriggered = false;
+    lastShownSec = -1;
+    audio.applyPrefs();
+    notify();
+  }
+
+  function start(mins, opts) {
+    const m = Math.max(0, Number(mins) || 0);
+    const customSec = opts && Number(opts.seconds) > 0 ? Number(opts.seconds) : 0;
+    if (m <= 0 && customSec <= 0) { cancel(); return; }
+    minutes = m > 0 ? m : Math.max(1, Math.round(customSec / 60));
+    lastMinutes = minutes;
+    durationSec = customSec > 0 ? customSec : minutes * 60;
+    elapsedSec = 0;
+    remainingSec = durationSec;
+    phase = 'running';
+    audioAtten = 1;
+    targetDim = 0;
+    veilDismissed = false;
+    bellTriggered = false;
+    hapticTriggered = false;
+    lastShownSec = Math.ceil(remainingSec);
+    unlockAudio();
+    audio.applyPrefs();
+    notify();
+  }
+
+  function restart() {
+    start(lastMinutes > 0 ? lastMinutes : 5);
+  }
+
+  function liftVeil() {
+    if (phase === 'completed' && !veilDismissed) {
+      veilDismissed = true;
+      targetDim = 0;
+    }
+  }
+
+  function dismissCompletion() {
+    if (phase !== 'completed') return;
+    minutes = 0;
+    durationSec = 0;
+    elapsedSec = 0;
+    remainingSec = 0;
+    phase = 'idle';
+    veilDismissed = true;
+    targetDim = 0;
+    lastShownSec = -1;
+    audio.applyPrefs();
+    notify();
+  }
+
+  function update(dt) {
+    const d = Math.max(0, Math.min(Number.isFinite(dt) ? dt : 0, 0.25));
+    if (phase === 'running' || phase === 'fading') {
+      elapsedSec += d;
+      remainingSec = Math.max(0, durationSec - elapsedSec);
+      const fw = Math.min(FADE_WINDOW, durationSec * 0.45);
+      if (remainingSec <= 0) {
+        remainingSec = 0;
+        phase = 'completed';
+        audioAtten = 0;
+        targetDim = veilDismissed ? 0 : MAX_DIM;
+        if (!bellTriggered) {
+          bellTriggered = true;
+          if (audio.playClosingBell()) bellCount++;
+        }
+        if (!hapticTriggered) {
+          hapticTriggered = true;
+          pulseTimerHaptics();
+        }
+        audio.applyPrefs();
+        notify();
+      } else if (remainingSec <= fw) {
+        phase = 'fading';
+        const u = clamp(remainingSec / Math.max(0.001, fw), 0, 1);
+        audioAtten = 0.5 - 0.5 * Math.cos(Math.PI * u);
+        const vu = clamp(1 - remainingSec / Math.max(0.001, fw * 0.6), 0, 1);
+        targetDim = 0.22 * (vu * vu * (3 - 2 * vu));
+      } else {
+        phase = 'running';
+        audioAtten = 1;
+        targetDim = 0;
+      }
+      const shown = Math.ceil(remainingSec);
+      if (shown !== lastShownSec) {
+        lastShownSec = shown;
+        if (typeof vrMenu !== 'undefined' && vrMenu && vrMenu.isOpen) vrMenu.dirty();
+      }
+    } else if (phase === 'idle') {
+      audioAtten += (1 - audioAtten) * (1 - Math.exp(-d / 0.75));
+      if (Math.abs(1 - audioAtten) < 0.002) audioAtten = 1;
+      targetDim = 0;
+    } else if (phase === 'completed') {
+      audioAtten = 0;
+      targetDim = veilDismissed ? 0 : MAX_DIM;
+    }
+
+    const dimTau = targetDim > visualDim ? 1.8 : 0.45;
+    visualDim += (targetDim - visualDim) * (1 - Math.exp(-d / dimTau));
+    if (visualDim < 0.0015 && targetDim === 0) visualDim = 0;
+    veilMat.opacity = clamp(visualDim, 0, MAX_DIM);
+    veilMesh.visible = visualDim > 0.002;
+    if (veilMesh.visible) {
+      camera.getWorldPosition(_camPos);
+      veilMesh.position.copy(_camPos);
+    }
+  }
+
+  return {
+    start, cancel, restart, liftVeil, dismissCompletion, update, pulseTimerHaptics,
+    get minutes() { return minutes; },
+    get lastMinutes() { return lastMinutes; },
+    get durationSec() { return durationSec; },
+    get elapsedSec() { return elapsedSec; },
+    get remainingSec() { return remainingSec; },
+    get phase() { return phase; },
+    get audioAtten() { return audioAtten; },
+    get visualDim() { return visualDim; },
+    get veilVisible() { return veilMesh.visible; },
+    get bellTriggered() { return bellTriggered; },
+    get bellCount() { return bellCount; },
+    get hapticTriggered() { return hapticTriggered; },
+    get hapticCount() { return hapticCount; },
+    get lastHaptic() { return lastHaptic; },
+    get formatted() { return formatMMSS(remainingSec); },
+    get state() {
+      return {
+        minutes, lastMinutes, durationSec, elapsedSec, remainingSec, phase,
+        audioAtten, visualDim, veilVisible: veilMesh.visible,
+        bellTriggered, bellCount, hapticTriggered, hapticCount, lastHaptic,
+        formatted: formatMMSS(remainingSec),
+      };
+    },
+  };
+})();
+function setSessionTimer(mins, opts) { sessionTimer.start(mins, opts); }
+
 
 /* ------------------------------------------------- elecciones (menú VR y 2D) */
 function chooseMode(mode) { ui.applyMode(String(mode)); }
-function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (isOri(id)) { ori.reset(); prefs.oriLast = id; } if (isCos(id)) prefs.cosLast = id; savePrefs(); ui.sync(); vrMenu.dirty(); audio.applyPrefs(); }
+function chooseScene(id) { if (!SCENES.includes(id)) return; if (typeof sessionTimer !== 'undefined' && sessionTimer.phase === 'completed') sessionTimer.dismissCompletion(); prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (isOri(id)) { ori.reset(); prefs.oriLast = id; } if (isCos(id)) prefs.cosLast = id; savePrefs(); ui.sync(); vrMenu.dirty(); audio.applyPrefs(); }
 function chooseSound(on) { prefs.sound = !!on; unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
 function choosePaisaje(on) { prefs.paisajeCosmico = !!on; if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true; unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseRespRitmo(id) {
@@ -4053,14 +4361,19 @@ const vrMenu = (() => {
     button(752, 48, 58, 58, '×', { act: () => close() });
     if (gOn && tab === 'energia') tab = 'guia';
     if (!gOn && tab === 'guia') tab = 'espacio';
+    const sesLabel = sessionTimer.phase === 'running' || sessionTimer.phase === 'fading'
+      ? ('Sesión · ' + sessionTimer.formatted)
+      : sessionTimer.phase === 'completed' ? '✓ Sesión' : 'Sesión';
     if (gOn) {
-      button(36, 122, 244, 54, 'Guía', { sel: tab === 'guia', fs: 21, act: () => { tab = 'guia'; need = true; } });
-      button(288, 122, 244, 54, 'Espacio', { sel: tab === 'espacio', fs: 21, act: () => { tab = 'espacio'; need = true; } });
-      button(540, 122, 244, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 20, act: () => { tab = 'paisajes'; need = true; } });
+      button(36, 122, 181, 54, 'Guía', { sel: tab === 'guia', fs: 19, act: () => { tab = 'guia'; need = true; } });
+      button(225, 122, 181, 54, 'Espacio', { sel: tab === 'espacio', fs: 19, act: () => { tab = 'espacio'; need = true; } });
+      button(414, 122, 181, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 18, act: () => { tab = 'paisajes'; need = true; } });
+      button(603, 122, 181, 54, sesLabel, { sel: tab === 'sesion', fs: 17, act: () => { tab = 'sesion'; need = true; } });
     } else {
-      button(36, 122, 244, 54, 'Espacio', { sel: tab === 'espacio', fs: 21, act: () => { tab = 'espacio'; need = true; } });
-      button(288, 122, 244, 54, 'Energía', { sel: tab === 'energia', fs: 21, act: () => { tab = 'energia'; need = true; } });
-      button(540, 122, 244, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 20, act: () => { tab = 'paisajes'; need = true; } });
+      button(36, 122, 181, 54, 'Espacio', { sel: tab === 'espacio', fs: 19, act: () => { tab = 'espacio'; need = true; } });
+      button(225, 122, 181, 54, 'Energía', { sel: tab === 'energia', fs: 19, act: () => { tab = 'energia'; need = true; } });
+      button(414, 122, 181, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 18, act: () => { tab = 'paisajes'; need = true; } });
+      button(603, 122, 181, 54, sesLabel, { sel: tab === 'sesion', fs: 17, act: () => { tab = 'sesion'; need = true; } });
     }
     if (tab === 'guia') {
       const st = guided.state;
@@ -4138,6 +4451,51 @@ const vrMenu = (() => {
       text(stLabel, 38, 534, '600 16px system-ui, sans-serif', 'rgba(220,235,255,0.82)');
       text('Toca cualquiera para entrar · Poly Haven CC0', 38, 558, '500 13px system-ui, sans-serif', 'rgba(180,200,240,0.58)');
       button(603, 502, 181, 60, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
+    } else if (tab === 'sesion') {
+      const st = sessionTimer.phase;
+      text('TEMPORIZADOR SUAVE DE SESIÓN', 38, 208, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
+      rr(36, 224, 748, 96, 20);
+      g.fillStyle = st === 'completed' ? 'rgba(130,175,255,0.16)' : 'rgba(255,255,255,0.05)';
+      g.fill();
+      g.lineWidth = 1.8;
+      g.strokeStyle = st === 'completed' ? 'rgba(195,220,255,0.52)' : 'rgba(180,200,255,0.20)';
+      g.stroke();
+      if (st === 'idle') {
+        text('Sin límite', W / 2, 266, '700 34px system-ui, sans-serif', '#eef4ff', 'center');
+        text('Elige una duración · cierre armónico y atenuación gradual', W / 2, 298, '500 16px system-ui, sans-serif', 'rgba(200,215,255,0.65)', 'center');
+      } else if (st === 'running' || st === 'fading') {
+        text(sessionTimer.formatted, W / 2, 266, '700 42px system-ui, sans-serif', '#ffffff', 'center');
+        const sub = st === 'fading' ? 'Atenuando suavemente…' : ('En curso · ' + sessionTimer.minutes + ' min · cierre armónico al llegar a 00:00');
+        text(sub, W / 2, 294, '500 15px system-ui, sans-serif', 'rgba(205,222,255,0.72)', 'center');
+        const frac = sessionTimer.durationSec > 0 ? clamp(1 - sessionTimer.remainingSec / sessionTimer.durationSec, 0, 1) : 0;
+        rr(64, 306, 692, 6, 3); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
+        rr(64, 306, Math.max(8, 692 * frac), 6, 3); g.fillStyle = 'rgba(190,215,255,0.85)'; g.fill();
+      } else {
+        text('Sesión completada', W / 2, 266, '700 34px system-ui, sans-serif', '#ffffff', 'center');
+        text('Cierre armónico finalizado · respira sin prisa', W / 2, 298, '500 16px system-ui, sans-serif', 'rgba(205,222,255,0.74)', 'center');
+      }
+      const durs = [
+        { m: 0, label: 'Off', x: 36, w: 142 },
+        { m: 5, label: '5 min', x: 188, w: 142 },
+        { m: 10, label: '10 min', x: 340, w: 142 },
+        { m: 15, label: '15 min', x: 492, w: 142 },
+        { m: 20, label: '20 min', x: 644, w: 140 },
+      ];
+      for (const d of durs) {
+        const sel = d.m === 0 ? (st === 'idle') : (st !== 'idle' && sessionTimer.minutes === d.m);
+        button(d.x, 338, d.w, 64, d.label, { sel, small: true, fs: 19, act: () => setSessionTimer(d.m) });
+      }
+      if (st === 'completed') {
+        button(36, 420, 368, 58, 'Continuar', { sel: true, small: true, fs: 19, act: () => sessionTimer.dismissCompletion() });
+        button(416, 420, 368, 58, 'Reiniciar (' + sessionTimer.lastMinutes + ' min)', { small: true, fs: 19, act: () => sessionTimer.restart() });
+      } else if (st === 'running' || st === 'fading') {
+        button(36, 420, 368, 58, 'Reiniciar', { small: true, fs: 19, act: () => sessionTimer.restart() });
+        button(416, 420, 368, 58, 'Cancelar temporizador', { small: true, fs: 19, act: () => sessionTimer.cancel() });
+      } else {
+        button(36, 420, 368, 58, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 18, act: () => choosePaisaje(!prefs.paisajeCosmico) });
+        button(416, 420, 368, 58, (prefs.sound ? '✓ ' : '') + 'Sonido', { sel: prefs.sound, small: true, fs: 18, act: () => chooseSound(!prefs.sound) });
+      }
+      text('Últimos 14 s: atenuación suave del sonido, cuenco armónico y pulso háptico VR.', W / 2, 520, '500 15px system-ui, sans-serif', 'rgba(195,212,248,0.62)', 'center');
     } else {
       text('ESTILO DE ENERGÍA', 38, 210, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       STATES.forEach((st, k) => {
@@ -4166,7 +4524,10 @@ const vrMenu = (() => {
   function setOpen(v) {
     if (v === open) return;
     open = v; idle = 0; need = true; hover = [-1, -1];
-    if (open) { place(); panel.visible = true; }
+    if (open) {
+      if (typeof sessionTimer !== 'undefined' && sessionTimer.phase === 'completed') sessionTimer.liftVeil();
+      place(); panel.visible = true;
+    }
   }
   function close() { setOpen(false); }
   function pulseHaptics(intensity = 0.25, duration = 30) {
@@ -4477,6 +4838,7 @@ const ui = (() => {
     setPressed(document.getElementById('opt-speed'), 'data-speed', prefs.speed);
     setPressed(document.getElementById('opt-sound'), 'data-sound', prefs.sound ? 'on' : 'off');
     setPressed(document.getElementById('opt-paisaje'), 'data-paisaje', prefs.paisajeCosmico ? 'on' : 'off');
+    syncTimerUI();
     br.value = prefs.brightness; pu.value = prefs.pulse; es.value = prefs.space; de.value = prefs.density;
     vo.value = prefs.volume;
     label();
@@ -4495,7 +4857,36 @@ const ui = (() => {
     $('g-pp').textContent = guided.state === 'run' ? 'Pausa' : guided.state === 'end' ? 'Otra vez' : 'Seguir';
     gRev = guided.rev; gSec = Math.floor(guided.t);
   }
-  function tickGuide() { if (guided.rev !== gRev || (gOn && Math.floor(guided.t) !== gSec)) guideBar(); }
+  let tShown = '';
+  function syncTimerUI() {
+    const ot = $('opt-timer');
+    if (ot && typeof sessionTimer !== 'undefined') {
+      const selVal = sessionTimer.phase === 'idle' ? '0' : String(sessionTimer.minutes);
+      setPressed(ot, 'data-timer', selVal);
+    }
+    const vt = $('v-timer');
+    if (vt && typeof sessionTimer !== 'undefined') {
+      const ph = sessionTimer.phase;
+      const txt = ph === 'idle' ? 'Sin límite'
+        : ph === 'completed' ? 'Sesión completada'
+        : ph === 'fading' ? (sessionTimer.formatted + ' · atenuando')
+        : sessionTimer.formatted;
+      vt.textContent = txt;
+      tShown = txt;
+    }
+    showEl('opt-timer-act', typeof sessionTimer !== 'undefined' && sessionTimer.phase === 'completed');
+  }
+  function tickGuide() {
+    if (guided.rev !== gRev || (gOn && Math.floor(guided.t) !== gSec)) guideBar();
+    if (open && typeof sessionTimer !== 'undefined') {
+      const ph = sessionTimer.phase;
+      const txt = ph === 'idle' ? 'Sin límite'
+        : ph === 'completed' ? 'Sesión completada'
+        : ph === 'fading' ? (sessionTimer.formatted + ' · atenuando')
+        : sessionTimer.formatted;
+      if (txt !== tShown) syncTimerUI();
+    }
+  }
   for (const id of ['g-start', 'g-m5', 'g-pp', 'g-p5', 'g-rs', 'guia']) {
     const e = $(id); if (!e) continue;
     e.addEventListener('pointerdown', (ev) => ev.stopPropagation());
@@ -4512,6 +4903,10 @@ const ui = (() => {
     panel.hidden = !open;
     panel.classList.toggle('open', open);
     gear.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open && typeof sessionTimer !== 'undefined') {
+      if (sessionTimer.phase === 'completed') sessionTimer.liftVeil();
+      syncTimerUI();
+    }
   }
   function applyMode(mode) {
     prefs.mode = mode;
@@ -4592,6 +4987,15 @@ const ui = (() => {
     const b = e.target.closest('button[data-paisaje]'); if (!b) return;
     choosePaisaje(b.getAttribute('data-paisaje') === 'on');
   });
+  const optTimer = $('opt-timer');
+  if (optTimer) optTimer.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-timer]'); if (!b) return;
+    setSessionTimer(parseInt(b.getAttribute('data-timer'), 10) || 0);
+  });
+  const btnTCont = $('btn-timer-cont');
+  if (btnTCont) btnTCont.addEventListener('click', () => sessionTimer.dismissCompletion());
+  const btnTReset = $('btn-timer-reset');
+  if (btnTReset) btnTReset.addEventListener('click', () => sessionTimer.restart());
   sync();
   if (prefs.mode !== 'auto') { setState(parseInt(prefs.mode, 10)); snapParams(); }
   return {
@@ -4619,6 +5023,7 @@ checkXR();
   nextAuto = clock.elapsedTime + AUTO_SECS;
   const gt = parseFloat(params.get('gt'));   // ?gt=SEGUNDOS: arranca la guiada en pausa en ese punto (pruebas)
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
+  if (initialTimerMin > 0) setSessionTimer(initialTimerMin);
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

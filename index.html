@@ -265,6 +265,21 @@
     <button type="button" data-paisaje="on">Encendido</button>
   </div>
   </div>
+  <div id="sec-timer">
+  <label>Temporizador de sesión <span class="val" id="v-timer">Sin límite</span></label>
+  <div class="opts" id="opt-timer">
+    <button type="button" data-timer="0" aria-pressed="true">Sin límite</button>
+    <button type="button" data-timer="5">5 min</button>
+    <button type="button" data-timer="10">10 min</button>
+    <button type="button" data-timer="15">15 min</button>
+    <button type="button" data-timer="20">20 min</button>
+  </div>
+  <div class="opts" id="opt-timer-act" hidden style="margin-top:6px">
+    <button type="button" id="btn-timer-cont">Continuar</button>
+    <button type="button" id="btn-timer-reset">Reiniciar</button>
+  </div>
+  <p class="hint" id="timer-hint">Cierre suave en los últimos 14 s: atenuación gradual del sonido, cuenco armónico binaural y pulso háptico VR.</p>
+  </div>
   <div id="sec-gnote" hidden style="margin-top:12px;opacity:.55;font-size:11px;line-height:1.4">En la guiada la energía, el color y el pulso los lleva el guion. El audio lo pones tú (auriculares): aquí no suena nada.</div>
 </div>
 <div id="guia" hidden>

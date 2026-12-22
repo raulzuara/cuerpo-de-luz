@@ -246,3 +246,38 @@ Implementar la hipótesis #1 de mayor valor experiencial en **«Respiración est
 1. **Temporizador suave de sesión en VR (5 / 10 / 15 / 20 min) con cierre armónico**: permite elegir duración desde el menú VR y cierra la práctica con una campana armónica y atenuación gradual, ideal para usar «Respiración estelar» o «Horizonte nocturno» antes de dormir sin mirar el reloj.
 2. **Modo «Cielo puro sin UI» / atenuación progresiva del cuerpo de luz desde el menú VR**: control rápido de presencia del cuerpo de luz (100 % / sutil / solo entorno) para alternar entre meditación corporal y contemplación pura en *Espacio profundo*, *Horizonte nocturno* o *Paisajes 16K*.
 3. **Ajuste fino en VR de brillo estelar y densidad del cielo**: controles rápidos (+ / −) en el menú VR para calibrar la intensidad en Quest 2 vs Quest 3 sin volver al menú 2D.
+---
+
+## Ronda 7 · 2026-12-22 19:20 CET
+
+### Decisión tomada
+Implementar la hipótesis #1 de mayor valor experiencial de `MEJORA_CONTINUA.md`: **Temporizador suave de sesión en VR y 2D (Sin límite / 5 / 10 / 15 / 20 min) con cierre armónico binaural, atenuación gradual y aviso háptico sutil**, manteniendo intactas al 100 % todas las vistas existentes cuando está apagado (valor por defecto: `Sin límite / 0`) y sin añadir ningún HUD flotante sobre el cielo inmersivo.
+
+### Cambios realizados
+- **Controlador `sessionTimer` y velo visual sereno (`main.js`)**:
+  - Duraciones de 1 toque: `Off` (Sin límite), `5 min`, `10 min`, `15 min`, `20 min`, más parámetro opcional de URL `?timer=5|10|15|20` (defecto `0`).
+  - En los últimos **14 s** (`phase = 'fading'`), aplica atenuación C¹ en coseno (`audioAtten: 1 → 0`) al paisaje sonoro cósmico y al drone corporal (sin cortes ni clics) y silencia los destellos cristalinos finales.
+  - Al llegar a `00:00` (`phase = 'completed'`): dispara el cuenco armónico binaural, emite un pulso háptico muy suave en mandos VR (`0.14 / 120 ms` + eco `0.07 / 80 ms` bajo `try/catch` silencioso) y despliega un velo oscuro progresivo estereoscópico (`renderOrder = 40`, opacidad máx. `0.72`, ~28 % de brillo residual en calma; nunca destello blanco).
+  - El velo se deshace con suavidad automática al abrir el menú (2D o VR), al cambiar de escena o al pulsar «Continuar / Reiniciar».
+- **Cuenco armónico binaural procedimental (`main.js`)**:
+  - Nuevo método `audio.playClosingBell()` 100 % Web Audio API (cero dependencias): fundamentales binaurales cálidas `216 Hz` / `217.5 Hz` (paneo ±0,35) + armónicos `432 Hz`, `648.6 Hz` y `864.8 Hz` filtrados por pasa-bajos suave (`1400 → 520 Hz`), ataque de `0.18 s` y decay exponencial de `7.4 s` con desconexión limpia automática.
+- **Menú VR (`main.js`) y Menú 2D (`index.html`, `main.js`)**:
+  - Añadida nueva pestaña **«Sesión»** en la barra superior de `vrMenu` (4 pestañas equilibradas de `181 px` con `8 px` de separación en modo Personalizada y Guiada), mostrando cuenta atrás `MM:SS` + barra de progreso cuando está activo y estado **«Sesión completada»** con botones **«Continuar»** y **«Reiniciar»** al finalizar.
+  - Añadido bloque `#sec-timer` en `#panel` (2D) con cuenta atrás en vivo `#v-timer` y acciones contextuales `#opt-timer-act`.
+  - Expuestos `setSessionTimer`, `sessionTimer` y `SESSION_TIMER_MINS` en `window.__cuerpoLuz`.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: exit `0`.
+- **Playwright + Google Chrome headless WebGL**:
+  - `0 pageerror`, `0 console.error`, `gl.getError() === 0`.
+  - Estado por defecto: `phase: "idle"`, `minutes: 0`, `audioAtten: 1`, `visualDim: 0`, `veilVisible: false`.
+  - Parámetro de URL `?timer=15`: arranca directamente en `running` (`15:00`, `900 s`).
+  - Menú 2D: `#gear` abre `#panel.open`, selección `5 min` muestra cuenta atrás `05:00` y `Sin límite` cancela limpio.
+  - Menú VR (`?menu3d=1`): `vrMenu.toggle()` abre y cierra limpio; **0 solapes** en las **14 configuraciones de pestañas y submodos** (`espacio` ×5, `energia`, `paisajes`, `sesion` ×3 estados, `guiada` ×4 pestañas); pulsación directa `vrMenu.press()` verificada en `10 min`, `Continuar`, `5 min` y `Off`.
+  - Ciclo completo verificado: `running` (`audioAtten: 1`, `cosmicMaster: 0.038`) → `fading` (`audioAtten: 0.587`, `cosmicMaster: 0.0223`, `nanCheck: true`) → `completed` (`audioAtten: 0`, `bellCount: 1`, `hapticCount: 1` con `0.14 / 120 ms`, `visualDim: 0.608`, `veilVisible: true`, `nanCheck: true`) → apertura de menú levanta el velo (`visualDim: 0.0023`) mostrando `Sesión completada` → «Continuar» restaura `idle`, `audioAtten: 0.991 → 1.0` y `veilVisible: false`.
+  - Barrido completo de vistas existentes (`negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `playa-16k`, `orilla-real`, `cosmos-real`, `blanco`, `tonos`): `glError === 0` y `espacio-profundo` intacto (`4100` estrellas visibles).
+
+### Hipótesis de mayor valor para la Ronda 8
+1. **Presencia del cuerpo de luz desde el menú VR (100 % / Sutil / Solo entorno)**: selector de 1 toque en la pestaña *Sesión* o *Energía* para atenuar o esconder el cuerpo de luz y alternar instantáneamente entre meditación corporal y contemplación pura en *Espacio profundo*, *Horizonte nocturno* o *Paisajes 16K*.
+2. **Calibración rápida en VR de brillo y volumen/paisaje sonoro (+ / −)**: controles directos en el menú VR para ajustar comodidad nocturna entre Quest 2 (LCD) y Quest 3 sin salir al panel 2D.
+3. **Presets de sesión en 1 toque («Dormir 15 min», «Coherencia 5 min», «Pausa 10 min»)**: combinaciones rápidas de vista + ritmo respiratorio + paisaje sonoro + temporizador suave desde la pestaña *Sesión* para entrar en práctica con un único gesto.
