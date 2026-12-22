@@ -576,14 +576,102 @@ void main(){
     return rt && bh.visible;
   }
 
+  /* ------------------------------------------------ PLAYA 16K (fotografía 360° pura) */
+  const p16 = { vis: 0, requested: false, prev: 0, hi: 0, hiFade: 0, faceSize: 0, cubeTex: null, mode: 'none' };
+  const uP16Prev = { value: null };
+  const uP16Cube = { value: null };
+  const uP16PrevOk = { value: 0 };
+  const uP16HiFade = { value: 0 };
+  const uP16Alpha = { value: 0 };
+  const glCtx = renderer.getContext ? renderer.getContext() : null;
+  const maxCubeSize = (glCtx && glCtx.getParameter) ? glCtx.getParameter(glCtx.MAX_CUBE_MAP_TEXTURE_SIZE) : 4096;
+
+  function loadPlaya16k() {
+    if (p16.requested) return;
+    p16.requested = true;
+    // Previo instantáneo 2K para que la playa aparezca sin espera
+    uP16Prev.value = tex('orilla_cielo_2k.jpg', 'pano', () => {
+      p16.prev = 1;
+      uP16PrevOk.value = 1;
+    });
+    // Cubemap 6 x 4096x4096 (resolución nativa 16K en el horizonte, 100,7 Mpx, cero costuras WebGL2)
+    if (maxCubeSize >= 4096) {
+      const cubeLoader = new THREE.CubeTextureLoader();
+      cubeLoader.setPath('assets/playa16k/');
+      cubeLoader.load(
+        ['px.jpg', 'nx.jpg', 'py.jpg', 'ny.jpg', 'pz.jpg', 'nz.jpg'],
+        (cube) => {
+          cube.generateMipmaps = true;
+          cube.minFilter = THREE.LinearMipmapLinearFilter;
+          cube.magFilter = THREE.LinearFilter;
+          cube.anisotropy = maxAniso;
+          cube.needsUpdate = true;
+          uP16Cube.value = cube;
+          p16.cubeTex = cube;
+          p16.faceSize = (cube.image && cube.image[0]) ? (cube.image[0].naturalWidth || cube.image[0].width || 4096) : 4096;
+          p16.hi = 1;
+          p16.mode = 'cubemap-6x4096';
+        },
+        undefined,
+        () => { console.warn('[realismo] no se pudo cargar cubemap playa16k'); }
+      );
+    } else if (maxTexSize >= 8192) {
+      // Fallback para GPUs con límite de cubemap menor de 4096
+      tex('orilla_cielo_8k.jpg', 'pano-hi', (t8) => {
+        uP16Prev.value = t8;
+        p16.prev = 1;
+        uP16PrevOk.value = 1;
+        p16.mode = 'equirect-8k-fallback';
+      });
+    }
+  }
+
+  const playaDome = new THREE.Mesh(new THREE.SphereGeometry(165, 64, 32), new THREE.ShaderMaterial({
+    uniforms: { uPrev: uP16Prev, uCube: uP16Cube, uPrevOk: uP16PrevOk, uHiFade: uP16HiFade, uAlpha: uP16Alpha },
+    vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `precision highp float;
+varying vec3 vD;
+uniform sampler2D uPrev;
+uniform samplerCube uCube;
+uniform float uPrevOk, uHiFade, uAlpha;
+${GL_COMMON}
+void main(){
+  vec3 d = normalize(vD);
+  vec3 cPrev = uPrevOk > 0.5 ? texture2D(uPrev, eqUV(d)).rgb : vec3(0.0);
+  vec3 cHi = uHiFade > 0.001 ? textureCube(uCube, d).rgb : cPrev;
+  vec3 col = mix(cPrev, cHi, uHiFade);
+  float ready = max(uPrevOk, uHiFade);
+  float a = uAlpha * ready;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(col * a, a);
+}`,
+    side: THREE.BackSide, depthTest: false, ...PREMUL,
+  }));
+  playaDome.renderOrder = -97; playaDome.frustumCulled = false; playaDome.visible = false; scene.add(playaDome);
+
+  function updatePlaya16k(dt) {
+    const want = prefs.scene === 'playa-16k';
+    if (want) loadPlaya16k();
+    p16.vis += ((want ? 1 : 0) - p16.vis) * (1 - Math.exp(-dt / 0.85));
+    if (p16.hi) p16.hiFade = Math.min(1, p16.hiFade + dt / 0.65);
+    uP16HiFade.value = p16.hiFade * p16.hiFade * (3 - 2 * p16.hiFade);
+    uP16Alpha.value = p16.vis;
+    playaDome.visible = p16.vis > 0.01 && (p16.prev === 1 || p16.hi === 1);
+    if (playaDome.visible) {
+      playaDome.position.copy(head);
+      playaDome.rotation.set(0, 0, 0);
+    }
+  }
+
   let fov = -1;
   function update(dt, time) {
     const rtA = updateOrillaReal(dt, time);
     const rtB = updateCosmos(dt, time);
+    updatePlaya16k(dt);
     // en los modos de rayos, foveación fija (alivia los bordes en el Quest); si no, como siempre (0)
     const want = (rtA || rtB) ? 1 : 0;
     if (renderer.xr.isPresenting && want !== fov) { renderer.xr.setFoveation(want); fov = want; }
     if (!renderer.xr.isPresenting) fov = -1;
   }
-  return { update, cos, oriR, uReady, parts: { skyDome, realPlane, rtDome, starSky, bh, nebVol, earth, moon, jup, dust } };
+  return { update, cos, oriR, p16, uReady, parts: { skyDome, realPlane, rtDome, starSky, bh, nebVol, earth, moon, jup, dust, playaDome } };
 }

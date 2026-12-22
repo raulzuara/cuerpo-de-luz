@@ -154,3 +154,16 @@ Elevar la **nitidez y el realismo de la arena y el agua en «Orilla realista»**
 
 ### Idea de herramienta / recurso externo útil
 - **KTX2 / Basis Universal (`KTX2Loader` de Three.js + `toktx`)**: comprimir `orilla_cielo_8k` y texturas 4K en GPU-compressed ASTC/ETC1S reduciría a ~1/4 la VRAM y los tiempos de subida en Meta Quest sin perder nitidez 8K.
+
+---
+
+## Extra · 2026-12-22 18:15 CET · Vista dedicada «Playa 16K» (foto 360° pura)
+
+### Decisión tomada
+A petición directa de Raúl, añadir una vista dedicada **«Playa 16K»** (`playa-16k`, alias `?fondo=playa-16k`, `?fondo=playa16k`) de fotografía 360° real pura y dura a la máxima resolución real soportada en Meta Quest, sin partículas de cuerpo, sin polvo, sin estrellas y sin capa procedural de agua/arena.
+
+### Técnica elegida
+- **Fuente real 16K (`16384 × 8192`)**: `secluded_beach_16k.hdr` (Poly Haven, CC0), decodificado en float32 sin recorte (`max = 97.280`) y tonemappeado con Reinhard por luminancia (`exp = 3.3`, `wp = 8.0`) + curva sRGB exacta calibrada contra `secluded_beach.jpg` para preservar azules naturales del cielo, arena cálida y nubes sin quemar.
+- **Cubemap 6 × `4096 × 4096` (100,7 Mpx efectivos)**: supera limpiamente el límite WebGL de `8192 px` por textura manteniendo el 100 % de la nitidez horizontal nativa de 16K (`4096 px` por cada 90° en el horizonte), con densidad uniforme sin distorsión polar y **cero costuras** gracias al filtrado hardware `TEXTURE_CUBE_MAP` de WebGL2 con mipmaps y anisotropía máxima.
+- **Carga progresiva bajo demanda**: los 6 JPEG progresivos en `assets/playa16k/` (**14,27 MB** en total) solo se descargan al entrar en «Playa 16K», nunca en el arranque. Al seleccionar la vista aparece al instante `orilla_cielo_2k.jpg` y en cuanto cargan las 6 caras 4K hace una transición suave (`fade`) a la fotografía 16K pura.
+- **Integración limpia**: sin tocar ninguna vista existente; disponible en el menú VR (pestaña Espacio → «Playa 16K») y en el panel 2D.

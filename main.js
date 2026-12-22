@@ -10,10 +10,10 @@ const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
-const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'cosmos-real', 'cosmos-rt'];
+const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'playa-16k', 'cosmos-real', 'cosmos-rt'];
 const ORI_IDS = ['orilla', 'orilla-real', 'orilla-rt'], COS_IDS = ['cosmos-real', 'cosmos-rt'];
 const isOri = (id) => ORI_IDS.includes(id), isCos = (id) => COS_IDS.includes(id);
-const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
+const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'playa-16k': 'Playa 16K', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
@@ -41,6 +41,7 @@ else if (fondo === 'espacio-profundo' || fondo === 'profundo' || fondo === 'univ
 else if (fondo === 'llega' || fondo === 'universo-llega' || fondo === 'llegando') prefs.scene = 'llega';
 else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
 else if (fondo === 'orilla-realista' || fondo === 'orilla-hdri' || fondo === 'mar-real') prefs.scene = 'orilla-real';
+else if (fondo === 'playa-16k' || fondo === 'playa16k' || fondo === 'playa-real' || fondo === 'playa') prefs.scene = 'playa-16k';
 else if (fondo === 'orilla-rayos' || fondo === 'mar-rt') prefs.scene = 'orilla-rt';
 else if (fondo === 'cosmos' || fondo === 'cosmos-realista') prefs.scene = 'cosmos-real';
 else if (fondo === 'cosmos-rayos' || fondo === 'agujero-negro') prefs.scene = 'cosmos-rt';
@@ -366,6 +367,9 @@ function sceneTargets(id, time) {
     T.acc.setRGB(0.03 * q + 0.006 * r, 0.025 * q + 0.003 * r, 0.04 * q + 0.012 * r);
     const w = clamp((p - 0.35) / 0.55, 0, 1);
     T.star = w * w * (3 - 2 * w); T.light = 0; T.dust = 0.22 * q; T.expand = 0;
+  } else if (id === 'playa-16k') {
+    T.top.setRGB(0.08, 0.16, 0.28); T.mid.setRGB(0.20, 0.26, 0.34); T.bot.setRGB(0.18, 0.16, 0.14);
+    T.acc.setRGB(0, 0, 0); T.star = 0; T.light = 0; T.dust = 0; T.expand = 0;
   } else if (id === 'blanco') {
     T.top.setRGB(1, 1, 1); T.mid.setRGB(0.985, 0.988, 1); T.bot.setRGB(0.925, 0.935, 0.965);
     T.star = 0; T.light = 1; T.dust = 0.3;
@@ -3052,7 +3056,10 @@ function update(dt, time) {
     handMat.uniforms.uAlpha.value = hA * gHm * mdA * atA; handMatM.uniforms.uAlpha.value = hA * gPw * mdA * atA; }
   dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf * gDm;
   updateTorso(ex, pf * ori.body, br);
+  const isPlayaPure = prefs.scene === 'playa-16k';
+  handPts.visible = corePts.visible = dustPts.visible = !isPlayaPure;
   if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
+  if (isPlayaPure) { bodyPts.visible = bodyPtsM.visible = torso.visible = torsoM.visible = handPts.visible = handPtsM.visible = corePts.visible = corePtsM.visible = dustPts.visible = false; }
   corePf = pf * ori.body;
   updateBody(dt, time, ex);
   updateHands(dt, time, ex);
@@ -3754,8 +3761,9 @@ const vrMenu = (() => {
         const x = 36 + (k % 3) * 256, y = 186 + Math.floor(k / 3) * 62;
         button(x, y, 248, 56, SCENE_NAMES[id], { sel: prefs.scene === id, small: true, fs: 16, icon: id, act: () => chooseScene(id) });
       });
-      button(36, 314, 376, 50, 'Atravesar y ser el lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 16, icon: 'atravesar', act: () => chooseScene('atravesar') });
-      button(416, 314, 368, 50, 'Orilla', { sel: isOri(prefs.scene), small: true, fs: 18, icon: 'orilla', act: () => chooseScene(isOri(prefs.oriLast) ? prefs.oriLast : 'orilla') });
+      button(36, 314, 244, 50, 'Atravesar lugar', { sel: prefs.scene === 'atravesar', small: true, fs: 15, icon: 'atravesar', act: () => chooseScene('atravesar') });
+      button(288, 314, 244, 50, 'Orilla', { sel: isOri(prefs.scene), small: true, fs: 17, icon: 'orilla', act: () => chooseScene(isOri(prefs.oriLast) ? prefs.oriLast : 'orilla') });
+      button(540, 314, 244, 50, 'Playa 16K', { sel: prefs.scene === 'playa-16k', small: true, fs: 17, icon: 'orilla', act: () => chooseScene('playa-16k') });
       button(36, 370, 184, 50, 'Espacio profundo', { sel: prefs.scene === 'espacio-profundo', small: true, fs: 14, act: () => chooseScene('espacio-profundo') });
       button(224, 370, 184, 50, 'Respiración estelar', { sel: prefs.scene === 'respiracion-estelar', small: true, fs: 14, act: () => chooseScene('respiracion-estelar') });
       button(412, 370, 184, 50, 'Universo que llega', { sel: prefs.scene === 'llega', small: true, fs: 14, act: () => chooseScene('llega') });
