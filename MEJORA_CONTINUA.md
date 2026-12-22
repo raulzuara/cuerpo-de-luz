@@ -195,3 +195,17 @@ Añadir una nueva vista espacial aditiva, **«Horizonte nocturno»** (`horizonte
 1. **Selector de ritmo respiratorio + háptica suave opcional en «Respiración estelar»**: elegir patrón 4-6 relajante, 5-5 coherencia cardíaca o 4-7-8 descanso desde el menú 2D/VR (sincronizado con el paisaje sonoro cósmico) y pulso háptico muy suave al iniciar cada inhalación para poder cerrar los ojos en Quest.
 2. **Estelas gravitatorias ultra-sutiles en manos de luz para vistas espaciales**: respuesta orgánica muy delicada al mover las manos en «Espacio profundo» / «Horizonte nocturno» / «Respiración estelar» respetando negro puro y distancia mínima `>= 4,5 m`.
 3. **Ajuste fino de altura/distancia del horizonte y brillo estelar desde el menú VR**: controles rápidos de densidad/brillo también accesibles en VR sin salir de las gafas.
+
+---
+
+## Banco de 15 Paisajes 16K · 2026-12-22 18:45 CET
+
+### Decisión tomada
+Crear una nueva pestaña dedicada **«Paisajes 16K»** en el menú VR (y su sección homónima en el panel 2D) con **15 paisajes naturales soleados y luminosos en 16K reales** (fotografía 360° pura de Poly Haven CC0, sin partículas ni efectos encima), manteniendo 100 % intactas todas las vistas existentes.
+
+### Curación y pipeline 16K
+- Revisión visual por hojas de contactos de 68 HDRIs exteriores ≥16K de Poly Haven, descartando entornos grises, urbanos o secos.
+- Selección final de 15 paisajes muy luminosos: **Cala escondida** (reutilizando `assets/playa16k/`), **Playa de Mondello**, **Bahía de rocas**, **Lago luminoso**, **Lago al alba**, **Bosque de rayos**, **Sendero tropical**, **Pinar soleado**, **Bosque verde**, **Cascada secreta**, **Valle alpino**, **Cima de abetos**, **Mirador de pinos**, **Pradera esmeralda** y **Estanque zen**.
+- Decodificación HDR float32 (`16384×8192`) + tonemapping Reinhard por luminancia calibrado contra la referencia tonemapped de Poly Haven + sRGB exacto + proyección bilineal a cubemap **6 × 4096 × 4096** (JPEG progresivo q=78) + previo instantáneo `2048×1024` (`prev.jpg`).
+- **Carga 100 % bajo demanda y gestión de VRAM**: cero descargas al arrancar; al cambiar de paisaje 16K o salir a otra vista, se invoca `.dispose()` sobre las 6 texturas cubemap previas y el previo anterior, con control de token asíncrono para evitar fugas de memoria en Meta Quest.
+- Soporte de URL directa `?fondo=paisaje:<slug>` (manteniendo `?fondo=playa-16k` sin cambios).

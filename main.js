@@ -4,16 +4,19 @@ import * as THREE from 'three';
 import GUION_RELOJ from './guion-visual.js';
 import GUION_SANACION from './guion-sanacion.js';
 import GUION_COSICO from './guion-cosmico.js';
-import { initRealismo } from './realismo.js';
+import { initRealismo, PAISAJES_16K } from './realismo.js';
 
 const params = new URLSearchParams(location.search);
 
 const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
 const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'horizonte-nocturno', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'playa-16k', 'cosmos-real', 'cosmos-rt'];
+for (const _p of PAISAJES_16K) SCENES.push('paisaje:' + _p.slug);
+const isPaisaje16k = (id) => id === 'playa-16k' || (typeof id === 'string' && id.startsWith('paisaje:'));
 const ORI_IDS = ['orilla', 'orilla-real', 'orilla-rt'], COS_IDS = ['cosmos-real', 'cosmos-rt'];
 const isOri = (id) => ORI_IDS.includes(id), isCos = (id) => COS_IDS.includes(id);
 const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', 'horizonte-nocturno': 'Horizonte nocturno', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'playa-16k': 'Playa 16K', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
+for (const _p of PAISAJES_16K) SCENE_NAMES['paisaje:' + _p.slug] = _p.name;
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
@@ -43,6 +46,8 @@ else if (fondo === 'llega' || fondo === 'universo-llega' || fondo === 'llegando'
 else if (fondo === 'abierto' || fondo === 'disolucion' || fondo === 'disolución') prefs.scene = 'abierto';
 else if (fondo === 'orilla-realista' || fondo === 'orilla-hdri' || fondo === 'mar-real') prefs.scene = 'orilla-real';
 else if (fondo === 'playa-16k' || fondo === 'playa16k' || fondo === 'playa-real' || fondo === 'playa') prefs.scene = 'playa-16k';
+else if (fondo && fondo.startsWith('paisaje:') && SCENES.includes(fondo)) prefs.scene = fondo;
+else if (fondo && SCENES.includes('paisaje:' + fondo)) prefs.scene = 'paisaje:' + fondo;
 else if (fondo === 'orilla-rayos' || fondo === 'mar-rt') prefs.scene = 'orilla-rt';
 else if (fondo === 'cosmos' || fondo === 'cosmos-realista') prefs.scene = 'cosmos-real';
 else if (fondo === 'cosmos-rayos' || fondo === 'agujero-negro') prefs.scene = 'cosmos-rt';
@@ -371,7 +376,7 @@ function sceneTargets(id, time) {
     T.acc.setRGB(0.03 * q + 0.006 * r, 0.025 * q + 0.003 * r, 0.04 * q + 0.012 * r);
     const w = clamp((p - 0.35) / 0.55, 0, 1);
     T.star = w * w * (3 - 2 * w); T.light = 0; T.dust = 0.22 * q; T.expand = 0;
-  } else if (id === 'playa-16k') {
+  } else if (isPaisaje16k(id)) {
     T.top.setRGB(0.08, 0.16, 0.28); T.mid.setRGB(0.20, 0.26, 0.34); T.bot.setRGB(0.18, 0.16, 0.14);
     T.acc.setRGB(0, 0, 0); T.star = 0; T.light = 0; T.dust = 0; T.expand = 0;
   } else if (id === 'blanco') {
@@ -2855,7 +2860,7 @@ oriParts.frustumCulled = false; oriParts.renderOrder = 4; oriParts.visible = fal
 const orp = { age: new Float32Array(ORI_NP), vel: new Float32Array(ORI_NP * 3), next: 0, acc: 0 };
 for (let i = 0; i < ORI_NP; i++) orp.age[i] = 1;
 
-const realismo = initRealismo({ scene, renderer, prefs, head, ori, oriLocal, oriU, oriPlane, getYaw: () => bodyYaw, uH: shared.uH });
+const realismo = initRealismo({ scene, renderer, prefs, head, ori, oriLocal, oriU, oriPlane, getYaw: () => bodyYaw, uH: shared.uH, onP16Ready: () => { if (typeof vrMenu !== 'undefined' && vrMenu && vrMenu.dirty) vrMenu.dirty(); } });
 ori.dur = (prefs.orillaMin || 7) * 60;
 ori.reset = function (at) { this.t = at || 0; this.t0 = null; this.yawSet = false; this.p = clamp(this.t / this.dur, 0, 1); };
 ori.seek = function (sec) { this.reset(sec); this.t0 = performance.now() / 1000 - this.t; this.yaw = bodyYaw; this.yawSet = true; };
@@ -3270,7 +3275,7 @@ function update(dt, time) {
     handMat.uniforms.uAlpha.value = hA * gHm * mdA * atA; handMatM.uniforms.uAlpha.value = hA * gPw * mdA * atA; }
   dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf * gDm;
   updateTorso(ex, pf * ori.body, br);
-  const isPlayaPure = prefs.scene === 'playa-16k';
+  const isPlayaPure = isPaisaje16k(prefs.scene);
   handPts.visible = corePts.visible = dustPts.visible = !isPlayaPure;
   if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
   if (isPlayaPure) { bodyPts.visible = bodyPtsM.visible = torso.visible = torsoM.visible = handPts.visible = handPtsM.visible = corePts.visible = corePtsM.visible = dustPts.visible = false; }
@@ -3942,11 +3947,13 @@ const vrMenu = (() => {
     if (gOn && tab === 'energia') tab = 'guia';
     if (!gOn && tab === 'guia') tab = 'espacio';
     if (gOn) {
-      button(36, 122, 376, 54, 'Guía', { sel: tab === 'guia', act: () => { tab = 'guia'; need = true; } });
-      button(408 + 4, 122, 372, 54, 'Espacio', { sel: tab === 'espacio', act: () => { tab = 'espacio'; need = true; } });
+      button(36, 122, 244, 54, 'Guía', { sel: tab === 'guia', fs: 21, act: () => { tab = 'guia'; need = true; } });
+      button(288, 122, 244, 54, 'Espacio', { sel: tab === 'espacio', fs: 21, act: () => { tab = 'espacio'; need = true; } });
+      button(540, 122, 244, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 20, act: () => { tab = 'paisajes'; need = true; } });
     } else {
-      button(36, 122, 376, 54, 'Espacio', { sel: tab === 'espacio', act: () => { tab = 'espacio'; need = true; } });
-      button(408 + 4, 122, 372, 54, 'Energía', { sel: tab === 'energia', act: () => { tab = 'energia'; need = true; } });
+      button(36, 122, 244, 54, 'Espacio', { sel: tab === 'espacio', fs: 21, act: () => { tab = 'espacio'; need = true; } });
+      button(288, 122, 244, 54, 'Energía', { sel: tab === 'energia', fs: 21, act: () => { tab = 'energia'; need = true; } });
+      button(540, 122, 244, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 20, act: () => { tab = 'paisajes'; need = true; } });
     }
     if (tab === 'guia') {
       const st = guided.state;
@@ -4004,6 +4011,20 @@ const vrMenu = (() => {
       button(225, yb + 22, 181, 60, (prefs.manosDeshacer ? '✓ ' : '') + 'Deshacer manos', { sel: prefs.manosDeshacer, small: true, fs: 14, act: () => chooseManos(!prefs.manosDeshacer) });
       button(414, yb + 22, 181, 60, (prefs.membrana ? '✓ ' : '') + 'La membrana', { sel: prefs.membrana, small: true, fs: 15, act: () => chooseMembrana(!prefs.membrana) });
       button(603, yb + 22, 181, 60, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
+    } else if (tab === 'paisajes') {
+      PAISAJES_16K.forEach((p, k) => {
+        const col = k % 3, row = Math.floor(k / 3);
+        const x = 36 + col * 252, y = 186 + row * 61;
+        const active = prefs.scene === 'paisaje:' + p.slug || (p.slug === 'secluded_beach' && prefs.scene === 'playa-16k');
+        button(x, y, 244, 55, (active ? '✓ ' : '') + p.name, { sel: active, small: true, fs: 15, act: () => chooseScene('paisaje:' + p.slug) });
+      });
+      const p16St = realismo && realismo.p16;
+      const stLabel = (p16St && p16St.activeSlug)
+        ? (p16St.hi ? ('Activo: ' + p16St.activeName + ' · 16K listo') : ('Cargando ' + p16St.activeName + ' en 16K…'))
+        : '15 paisajes soleados en 16K reales (foto 360° pura)';
+      text(stLabel, 38, 534, '600 16px system-ui, sans-serif', 'rgba(220,235,255,0.82)');
+      text('Toca cualquiera para entrar · Poly Haven CC0', 38, 558, '500 13px system-ui, sans-serif', 'rgba(180,200,240,0.58)');
+      button(603, 502, 181, 60, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
     } else {
       text('ESTILO DE ENERGÍA', 38, 210, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       STATES.forEach((st, k) => {
@@ -4317,6 +4338,8 @@ const ui = (() => {
     guideBar();
     setPressed(document.getElementById('opt-mode'), 'data-mode', String(prefs.mode));
     setPressed(document.getElementById('opt-scene'), 'data-scene', prefs.scene);
+    const optP = document.getElementById('opt-paisajes');
+    if (optP) setPressed(optP, 'data-scene', prefs.scene === 'playa-16k' ? 'paisaje:secluded_beach' : prefs.scene);
     setPressed(document.getElementById('opt-frases'), 'data-frases', prefs.frasesOn ? 'on' : 'off');
     setPressed($('opt-manos'), 'data-manos', prefs.manosDeshacer ? 'on' : 'off');
     setPressed($('opt-guia'), 'data-guia', prefs.guia);
@@ -4389,6 +4412,10 @@ const ui = (() => {
     const b = e.target.closest('button[data-mode]'); if (b) applyMode(b.getAttribute('data-mode'));
   });
   document.getElementById('opt-scene').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-scene]'); if (b) chooseScene(b.getAttribute('data-scene'));
+  });
+  const optPaisajesEl = document.getElementById('opt-paisajes');
+  if (optPaisajesEl) optPaisajesEl.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-scene]'); if (b) chooseScene(b.getAttribute('data-scene'));
   });
   document.getElementById('opt-frases').addEventListener('click', (e) => {

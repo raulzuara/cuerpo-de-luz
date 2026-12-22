@@ -35,6 +35,24 @@ float groundCut(vec2 q, float sea, float prog, inout vec3 col){
 `;
 const PREMUL = { transparent: true, premultipliedAlpha: true, depthWrite: false, toneMapped: false };
 
+export const PAISAJES_16K = [
+  { slug: 'secluded_beach',       name: 'Cala escondida',    cat: 'Playa',   dir: 'assets/playa16k/',                        prev: 'orilla_cielo_2k.jpg',                            sharedPrev: true },
+  { slug: 'spiaggia_di_mondello', name: 'Playa de Mondello', cat: 'Playa',   dir: 'assets/paisajes16k/spiaggia_di_mondello/', prev: 'paisajes16k/spiaggia_di_mondello/prev.jpg' },
+  { slug: 'simons_town_rocks',    name: 'Bahía de rocas',    cat: 'Costa',   dir: 'assets/paisajes16k/simons_town_rocks/',    prev: 'paisajes16k/simons_town_rocks/prev.jpg' },
+  { slug: 'lakeside',             name: 'Lago luminoso',     cat: 'Lago',    dir: 'assets/paisajes16k/lakeside/',             prev: 'paisajes16k/lakeside/prev.jpg' },
+  { slug: 'lakeside_sunrise',     name: 'Lago al alba',      cat: 'Lago',    dir: 'assets/paisajes16k/lakeside_sunrise/',     prev: 'paisajes16k/lakeside_sunrise/prev.jpg' },
+  { slug: 'je_gray_02',           name: 'Bosque de rayos',   cat: 'Bosque',  dir: 'assets/paisajes16k/je_gray_02/',           prev: 'paisajes16k/je_gray_02/prev.jpg' },
+  { slug: 'rainforest_trail',     name: 'Sendero tropical',  cat: 'Bosque',  dir: 'assets/paisajes16k/rainforest_trail/',     prev: 'paisajes16k/rainforest_trail/prev.jpg' },
+  { slug: 'forest_slope',         name: 'Pinar soleado',     cat: 'Bosque',  dir: 'assets/paisajes16k/forest_slope/',         prev: 'paisajes16k/forest_slope/prev.jpg' },
+  { slug: 'monks_forest',         name: 'Bosque verde',      cat: 'Bosque',  dir: 'assets/paisajes16k/monks_forest/',         prev: 'paisajes16k/monks_forest/prev.jpg' },
+  { slug: 'blue_grotto',          name: 'Cascada secreta',   cat: 'Cascada', dir: 'assets/paisajes16k/blue_grotto/',          prev: 'paisajes16k/blue_grotto/prev.jpg' },
+  { slug: 'alps_field',           name: 'Valle alpino',      cat: 'Montaña', dir: 'assets/paisajes16k/alps_field/',           prev: 'paisajes16k/alps_field/prev.jpg' },
+  { slug: 'immenstadter_horn',    name: 'Cima de abetos',    cat: 'Montaña', dir: 'assets/paisajes16k/immenstadter_horn/',    prev: 'paisajes16k/immenstadter_horn/prev.jpg' },
+  { slug: 'gamrig',               name: 'Mirador de pinos',  cat: 'Montaña', dir: 'assets/paisajes16k/gamrig/',               prev: 'paisajes16k/gamrig/prev.jpg' },
+  { slug: 'rooitou_park',         name: 'Pradera esmeralda', cat: 'Pradera', dir: 'assets/paisajes16k/rooitou_park/',         prev: 'paisajes16k/rooitou_park/prev.jpg' },
+  { slug: 'chinese_garden',       name: 'Estanque zen',      cat: 'Jardín',  dir: 'assets/paisajes16k/chinese_garden/',       prev: 'paisajes16k/chinese_garden/prev.jpg' },
+];
+
 export function initRealismo(ctx) {
   const { scene, renderer, prefs, head, ori, oriLocal, oriU, oriPlane, getYaw, uH } = ctx;
   const loader = new THREE.TextureLoader();
@@ -576,8 +594,23 @@ void main(){
     return rt && bh.visible;
   }
 
-  /* ------------------------------------------------ PLAYA 16K (fotografía 360° pura) */
-  const p16 = { vis: 0, requested: false, prev: 0, hi: 0, hiFade: 0, faceSize: 0, cubeTex: null, mode: 'none' };
+  /* ------------------------------------------------ BANCO PAISAJES 16K + PLAYA 16K (foto 360° pura) */
+  const onP16Ready = ctx.onP16Ready || null;
+  const PAISAJES_BY_SLUG = Object.fromEntries(PAISAJES_16K.map((p) => [p.slug, p]));
+  function getPaisajeEntry(sceneId) {
+    if (sceneId === 'playa-16k') return PAISAJES_16K[0];
+    if (typeof sceneId === 'string' && sceneId.startsWith('paisaje:')) {
+      return PAISAJES_BY_SLUG[sceneId.slice(8)] || null;
+    }
+    return null;
+  }
+
+  const p16 = {
+    vis: 0, requested: false, activeSlug: null, activeName: '',
+    prev: 0, hi: 0, hiFade: 0, faceSize: 0,
+    cubeTex: null, prevTex: null, prevOwned: false,
+    mode: 'none', loadToken: 0, disposedCount: 0,
+  };
   const uP16Prev = { value: null };
   const uP16Cube = { value: null };
   const uP16PrevOk = { value: 0 };
@@ -586,21 +619,85 @@ void main(){
   const glCtx = renderer.getContext ? renderer.getContext() : null;
   const maxCubeSize = (glCtx && glCtx.getParameter) ? glCtx.getParameter(glCtx.MAX_CUBE_MAP_TEXTURE_SIZE) : 4096;
 
-  function loadPlaya16k() {
-    if (p16.requested) return;
+  function disposeP16Textures() {
+    if (p16.cubeTex) {
+      try { p16.cubeTex.dispose(); } catch (_) {}
+      p16.cubeTex = null;
+      p16.disposedCount++;
+    }
+    if (p16.prevTex && p16.prevOwned) {
+      try { p16.prevTex.dispose(); } catch (_) {}
+    }
+    p16.prevTex = null;
+    p16.prevOwned = false;
+    uP16Cube.value = null;
+    uP16Prev.value = null;
+    uP16PrevOk.value = 0;
+    uP16HiFade.value = 0;
+    p16.prev = 0;
+    p16.hi = 0;
+    p16.hiFade = 0;
+    p16.faceSize = 0;
+    p16.mode = 'none';
+  }
+
+  function loadPaisaje16k(entry) {
+    if (!entry) return;
+    if (p16.activeSlug === entry.slug && p16.requested) return;
+    const tok = ++p16.loadToken;
+    disposeP16Textures();
     p16.requested = true;
-    // Previo instantáneo 2K para que la playa aparezca sin espera
-    uP16Prev.value = tex('orilla_cielo_2k.jpg', 'pano', () => {
-      p16.prev = 1;
-      uP16PrevOk.value = 1;
-    });
-    // Cubemap 6 x 4096x4096 (resolución nativa 16K en el horizonte, 100,7 Mpx, cero costuras WebGL2)
+    p16.activeSlug = entry.slug;
+    p16.activeName = entry.name;
+
+    // 1) Previo instantáneo 2K para que el paisaje aparezca al momento
+    if (entry.sharedPrev) {
+      p16.prevOwned = false;
+      p16.prevTex = tex(entry.prev, 'pano', (t) => {
+        if (tok !== p16.loadToken) return;
+        uP16Prev.value = t;
+        p16.prev = 1;
+        uP16PrevOk.value = 1;
+      });
+      uP16Prev.value = p16.prevTex;
+    } else {
+      const prevLoader = new THREE.TextureLoader();
+      const pt = prevLoader.load(
+        'assets/' + entry.prev,
+        (t) => {
+          if (tok !== p16.loadToken) { try { t.dispose(); } catch (_) {} return; }
+          t.needsUpdate = true;
+          uP16Prev.value = t;
+          p16.prevTex = t;
+          p16.prevOwned = true;
+          p16.prev = 1;
+          uP16PrevOk.value = 1;
+        },
+        undefined,
+        () => { console.warn('[realismo] no se pudo cargar previo', entry.prev); }
+      );
+      pt.generateMipmaps = false;
+      pt.minFilter = THREE.LinearFilter;
+      pt.magFilter = THREE.LinearFilter;
+      pt.wrapS = THREE.RepeatWrapping;
+      pt.wrapT = THREE.ClampToEdgeWrapping;
+      p16.prevTex = pt;
+      p16.prevOwned = true;
+      uP16Prev.value = pt;
+    }
+
+    // 2) Cubemap 6 x 4096x4096 (resolución nativa 16K en el horizonte, 100,7 Mpx, cero costuras WebGL2)
     if (maxCubeSize >= 4096) {
       const cubeLoader = new THREE.CubeTextureLoader();
-      cubeLoader.setPath('assets/playa16k/');
+      cubeLoader.setPath(entry.dir);
       cubeLoader.load(
         ['px.jpg', 'nx.jpg', 'py.jpg', 'ny.jpg', 'pz.jpg', 'nz.jpg'],
         (cube) => {
+          if (tok !== p16.loadToken) {
+            try { cube.dispose(); } catch (_) {}
+            p16.disposedCount++;
+            return;
+          }
           cube.generateMipmaps = true;
           cube.minFilter = THREE.LinearMipmapLinearFilter;
           cube.magFilter = THREE.LinearFilter;
@@ -611,13 +708,14 @@ void main(){
           p16.faceSize = (cube.image && cube.image[0]) ? (cube.image[0].naturalWidth || cube.image[0].width || 4096) : 4096;
           p16.hi = 1;
           p16.mode = 'cubemap-6x4096';
+          if (onP16Ready) onP16Ready();
         },
         undefined,
-        () => { console.warn('[realismo] no se pudo cargar cubemap playa16k'); }
+        () => { console.warn('[realismo] no se pudo cargar cubemap', entry.dir); }
       );
-    } else if (maxTexSize >= 8192) {
-      // Fallback para GPUs con límite de cubemap menor de 4096
+    } else if (entry.slug === 'secluded_beach' && maxTexSize >= 8192) {
       tex('orilla_cielo_8k.jpg', 'pano-hi', (t8) => {
+        if (tok !== p16.loadToken) return;
         uP16Prev.value = t8;
         p16.prev = 1;
         uP16PrevOk.value = 1;
@@ -627,7 +725,13 @@ void main(){
   }
 
   const playaDome = new THREE.Mesh(new THREE.SphereGeometry(165, 64, 32), new THREE.ShaderMaterial({
-    uniforms: { uPrev: uP16Prev, uCube: uP16Cube, uPrevOk: uP16PrevOk, uHiFade: uP16HiFade, uAlpha: uP16Alpha },
+    uniforms: {
+      uPrev: uP16Prev,
+      uCube: uP16Cube,
+      uPrevOk: uP16PrevOk,
+      uHiFade: uP16HiFade,
+      uAlpha: uP16Alpha,
+    },
     vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `precision highp float;
 varying vec3 vD;
@@ -650,8 +754,9 @@ void main(){
   playaDome.renderOrder = -97; playaDome.frustumCulled = false; playaDome.visible = false; scene.add(playaDome);
 
   function updatePlaya16k(dt) {
-    const want = prefs.scene === 'playa-16k';
-    if (want) loadPlaya16k();
+    const entry = getPaisajeEntry(prefs.scene);
+    const want = !!entry;
+    if (want) loadPaisaje16k(entry);
     p16.vis += ((want ? 1 : 0) - p16.vis) * (1 - Math.exp(-dt / 0.85));
     if (p16.hi) p16.hiFade = Math.min(1, p16.hiFade + dt / 0.65);
     uP16HiFade.value = p16.hiFade * p16.hiFade * (3 - 2 * p16.hiFade);
@@ -660,6 +765,13 @@ void main(){
     if (playaDome.visible) {
       playaDome.position.copy(head);
       playaDome.rotation.set(0, 0, 0);
+    } else if (!want && p16.vis < 0.005 && (p16.cubeTex || p16.requested)) {
+      // Libera VRAM de las 6 caras 4K al salir de los paisajes 16K
+      p16.loadToken++;
+      disposeP16Textures();
+      p16.requested = false;
+      p16.activeSlug = null;
+      p16.activeName = '';
     }
   }
 
