@@ -512,3 +512,33 @@ Implementar la hipótesis #1 de la Ronda 13 como nueva vista espacial **100 % ad
 1. **Transición automática de presencia al final del temporizador** (Plena → Sutil → Solo entorno en el cierre).
 2. **Ajuste rápido de densidad estelar (− / +) en VR** para Espacio profundo, Horizonte, Aurora y Nebulosa.
 3. **«Nebulosa que respira»**: modulación opcional muy suave de la densidad de las 3 capas con el ritmo respiratorio, reutilizando el motor de la Ronda 13.
+
+---
+
+## Ronda 15 · 2026-12-22 23:13 CET
+
+### Decisión tomada
+Implementar la hipótesis #1 de la Ronda 14: **«Disolución final»**, transición automática y orgánica de la presencia del cuerpo de luz al final del temporizador, 100 % aditiva (desactivada por defecto).
+
+### Cambios realizados
+- **`prefs.finalDissolve`** (por defecto `false`), URL `?disolucion=1|0` (también `on|off`).
+- **`finalDissolveInfo()`**: ventana `min(180, max(30, total·0,25))` s; dentro de ella `factor = 0,5·(1+cos(π·progress))`, aplicado de forma **multiplicativa** al objetivo de `bodyPresence` sin tocar `prefs.presencia`; el lerp existente (τ≈0,31 s) evita saltos.
+- Al terminar (`completed`) con disolución: queda en Solo entorno (`finalDissolveHold`) hasta Continuar/Reiniciar/Cancelar, cambio manual de presencia o desactivar la disolución → vuelve suave a la presencia elegida.
+- **Dormir 15'** lleva `finalDissolve: true`; el resto de sesiones rápidas `false`. **Mi favorito** guarda/restaura `finalDissolve` (favoritos antiguos → `false`).
+- **Menú VR · Sesión**: fila de presencia 3×242 → 4×181 px con el nuevo toggle «Disolución · Activa/No» (x 603, y 434); línea de estado muestra `Disolviendo… XX%`.
+- **Panel 2D**: «Disolución final» (Activa / No) en el bloque del temporizador, con estado `Disolviendo… XX%`; sincronizado en ambos sentidos con VR.
+
+### Verificación (Playwright + Google Chrome headless, SwiftShader WebGL)
+- `node --check main.js && node --check realismo.js`: OK.
+- **0 pageerror, 0 console.error, gl.getError() === 0** en todas las pruebas.
+- Arranque por defecto `finalDissolve: false`; `?disolucion=1` → `true`.
+- `#gear` → `#panel.open === true`; toggle 2D → prefs `true`/«Activa»; cambio desde VR → botón 2D «No» `aria-pressed=true`.
+- Matemática en vivo (10 min, Plena): ventana 150 s; al 50 % `mul 0,5` y factor efectivo 0,512; al final `completed` factor 0,012 → 0 con `prefs.presencia` intacta en `plena`; Reiniciar → factor 0,98 → 1. 5 min Sutil: ventana 75 s, `mul 0,5` al 50 %.
+- Dormir 15' → `finalDissolve true`; Espacio 10' → `false`. Mi favorito guarda `true` y lo restaura tras recargar; favorito antiguo sin el campo → `false`.
+- Menú VR (`?menu3d=1`): **0 solapes, 0 fuera de 820×580** en Personalizada y Guiada × pestañas Sesión (idle, running, disolviendo: 29 botones), Espacio (27), Energía, Color; `toggle()` cierra y reabre limpio.
+- Regresión `negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `nebulosa-lejana`, `playa-16k`: `gl.getError() === 0`; `profundoGrp` visible en Espacio profundo.
+
+### Hipótesis de mayor valor para la Ronda 16
+1. **Ajuste rápido de densidad estelar (− / +) en VR** para Espacio profundo, Horizonte, Aurora y Nebulosa.
+2. **«Nebulosa que respira»**: modulación suave de las 3 capas con el ritmo respiratorio (motor de la Ronda 13).
+3. **Disolución también del sonido del cuerpo/destellos de manos** sincronizada con la curva coseno para un cierre aún más unitario.
