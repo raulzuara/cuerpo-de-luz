@@ -2081,10 +2081,13 @@ function emitHand(h, n, ex) {
 }
 function updateHands(dt, time, ex) {
   const P = handGeo.attributes.position.array, A = handGeo.attributes.aAge.array;
+  const bpFactor = (typeof bodyPresence !== 'undefined' && bodyPresence) ? (bodyPresence.hidden ? 0 : clamp(bodyPresence.factor, 0, 1)) : 1;
+  hands.emitScale = bpFactor;
   for (let h = 0; h < 2; h++) {
     if (!handOn[h]) continue;
+    if (bpFactor <= 0.004) { hands.acc[h] = 0; continue; }
     const speed = Math.min(handV[h].length(), 1.6);
-    hands.acc[h] += (90 + 150 * speed) * cur.handRate * quality * dt;
+    hands.acc[h] += (90 + 150 * speed) * cur.handRate * quality * bpFactor * dt;
     const n = Math.floor(hands.acc[h]); hands.acc[h] -= n;
     if (n > 0) emitHand(h, Math.min(n, 40), ex);
   }
@@ -2988,7 +2991,10 @@ function updateManosDeshacen(dt) {
   const vis = md.w > 0.01;
   mdPts.visible = vis;
   if (!vis) return;
-  md.acc += dt * (4 + 22 * u) * md.w;
+  const bpFactor = (typeof bodyPresence !== 'undefined' && bodyPresence) ? (bodyPresence.hidden ? 0 : clamp(bodyPresence.factor, 0, 1)) : 1;
+  md.emitScale = bpFactor;
+  if (bpFactor <= 0.004) md.acc = 0;
+  else md.acc += dt * (4 + 22 * u) * md.w * bpFactor;
   const nEm = Math.min(8, Math.floor(md.acc)); md.acc -= nEm;
   if (nEm > 0 && typeof handGeo !== 'undefined') {
     const P = handGeo.attributes.position.array, A = handGeo.attributes.aAge.array;
@@ -3806,7 +3812,7 @@ function chooseFinalDissolve(on) {
 }
 const bodyPresence = (() => {
   // solo objetos del cuerpo de luz: nunca menú VR, orbe del botón, rayos ni cursores
-  const objs = [bodyPts, bodyPtsM, handPts, handPtsM, corePts, corePtsM, dustPts, torso, torsoM, gbPts, gTorso, glPts, grPts, memMesh];
+  const objs = [bodyPts, bodyPtsM, handPts, handPtsM, corePts, corePtsM, dustPts, torso, torsoM, gbPts, gTorso, glPts, grPts, memMesh, mdPts];
   const st = { mode: prefs.presencia, target: BODY_PRESENCE_MODES[prefs.presencia].factor, factor: BODY_PRESENCE_MODES[prefs.presencia].factor, hidden: false, dissolve: 1 };
   const saved = [];
   function uni(m) { const u = m && m.uniforms; return u ? (u.uAlpha || u.uOp || null) : null; }
@@ -3929,9 +3935,15 @@ const audio = (() => {
     count: 0, lastAt: null, playing: false,
     partials: [216, 217.5, 432, 648.6, 864.8],
   };
+  const bState = { dissolve: 1, target: 0, filterHz: 200 };
   function timerAtten() {
     return (typeof sessionTimer !== 'undefined' && sessionTimer)
       ? clamp(finite(sessionTimer.audioAtten, 1), 0, 1)
+      : 1;
+  }
+  function bodyDissolveAtten() {
+    return (typeof finalDissolveMul === 'function')
+      ? clamp(finite(finalDissolveMul(), 1), 0, 1)
       : 1;
   }
 
@@ -4013,11 +4025,14 @@ const audio = (() => {
     cState.sceneWeight = sw;
     cState.duck = duck;
     const tAtt = timerAtten();
+    const dAtt = bodyDissolveAtten();
+    bState.dissolve = dAtt;
+    bState.target = bodyOn ? MASTER * vol * tAtt * dAtt : 0;
     cState.master = cosmicOn ? COSMIC_MASTER * vol * tAtt : 0;
 
     if (!ctx) return;
     const tau = Math.max(0.08, finite(sec, 0.25));
-    if (master) smooth(master.gain, bodyOn ? MASTER * vol * tAtt : 0, tau);
+    if (master) smooth(master.gain, bState.target, (tAtt < 0.99 || dAtt < 0.99) ? Math.max(tau, 0.35) : tau);
     if (bodyMix) {
       const soften = cosmicOn && (prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno' || prefs.scene === 'aurora-cosmica' || prefs.scene === 'nebulosa-lejana') ? 0.35 : 1.0;
       smooth(bodyMix.gain, soften, 0.65);
@@ -4223,8 +4238,12 @@ const audio = (() => {
     if (!started || failed || !ctx) return;
     try {
       const breath = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * (prefs.pulse / 60));
+      const dAtt = bodyDissolveAtten();
+      const bodyFilterHz = (145 + 255 * breath) * (0.45 + 0.55 * dAtt);
       breathGain.gain.value = 0.52 + 0.48 * breath;
-      filter.frequency.value = 145 + 255 * breath;
+      filter.frequency.value = bodyFilterHz;
+      bState.dissolve = dAtt;
+      bState.filterHz = bodyFilterHz;
       setListener();
 
       // Actualización continua del paisaje cósmico (sin clics ni NaN)
@@ -4266,10 +4285,12 @@ const audio = (() => {
       cState.gain = bGain;
       const tAtt = timerAtten();
       const bodyOn = soundOn && !gOn;
+      const bodyTarget = bodyOn ? MASTER * vol * tAtt * dAtt : 0;
+      bState.target = bodyTarget;
       cState.breezePan = panVal;
       cState.master = cosmicOn ? COSMIC_MASTER * vol * tAtt : 0;
 
-      if (master) smooth(master.gain, bodyOn ? MASTER * vol * tAtt : 0, tAtt < 0.99 ? 0.35 : 0.25);
+      if (master) smooth(master.gain, bodyTarget, (tAtt < 0.99 || dAtt < 0.99) ? 0.35 : 0.25);
       smooth(cosmicBreathFilter.frequency, fHz, 0.12);
       smooth(cosmicBreathGain.gain, bGain, 0.12);
       smooth(breezeBp.frequency, bpHz, 0.16);
@@ -4358,6 +4379,8 @@ const audio = (() => {
     get breath() { return breathGain ? breathGain.gain.value : 0; },
     get fade() { return fadeGain ? fadeGain.gain.value : 0; },
     get master() { return master ? master.gain.value : 0; },
+    get bodyDissolve() { return bState.dissolve; },
+    get bodyTarget() { return bState.target; },
     get time() { return lastTime; },
     get pannerPos() {
       return panner && panner.positionX ? [panner.positionX.value, panner.positionY.value, panner.positionZ.value] : null;
@@ -5111,7 +5134,7 @@ const vrMenu = (() => {
       } else if (st === 'running' || st === 'fading') {
         text(sessionTimer.formatted, W / 2, 275, '700 26px system-ui, sans-serif', '#ffffff', 'center');
         const fdi = finalDissolveInfo();
-        const sub = (fdi.active && bodyPresence.st.target > 0) ? ('Disolviendo… ' + Math.round(fdi.progress * 100) + '% · cuerpo de luz fundiéndose') : st === 'fading' ? 'Atenuando suavemente…' : ('En curso · ' + sessionTimer.minutes + ' min · cierre armónico al llegar a 00:00');
+        const sub = fdi.active ? ('Disolviendo… ' + Math.round(fdi.progress * 100) + '% · ' + (bodyPresence.st.target > 0 ? 'cuerpo, manos y sonido fundiéndose' : 'sonido corporal fundiéndose')) : st === 'fading' ? 'Atenuando suavemente…' : ('En curso · ' + sessionTimer.minutes + ' min · cierre armónico al llegar a 00:00');
         text(sub, W / 2, 295, '500 12px system-ui, sans-serif', 'rgba(205,222,255,0.72)', 'center');
         const frac = sessionTimer.durationSec > 0 ? clamp(1 - sessionTimer.remainingSec / sessionTimer.durationSec, 0, 1) : 0;
         rr(64, 305, 692, 4, 2); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
@@ -5733,4 +5756,4 @@ checkXR();
 }
 renderer.setAnimationLoop(frame);
 
-window.__cuerpoLuz = { chooseFinalDissolve, finalDissolveInfo, setBrightness, nudgeBrightness, setDensity, nudgeDensity, DENSITY_MIN, DENSITY_MAX, DENSITY_STEP, starDensValue, profMat, horU, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, chooseNebulosaResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, nebGrp, nebState, nebStarGeo, nebLayers, nebulosaInfo, updateNebulosa, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { chooseFinalDissolve, finalDissolveInfo, setBrightness, nudgeBrightness, setDensity, nudgeDensity, DENSITY_MIN, DENSITY_MAX, DENSITY_STEP, starDensValue, profMat, horU, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, chooseNebulosaResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, mdPts, mdMat, hands, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, nebGrp, nebState, nebStarGeo, nebLayers, nebulosaInfo, updateNebulosa, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

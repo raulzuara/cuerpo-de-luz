@@ -602,3 +602,30 @@ Implementar la hipótesis #1: **«Nebulosa que respira»**, opción aditiva (apa
 1. **Disolución final también del sonido del cuerpo y destellos de manos** sincronizada con la curva coseno de la Ronda 15.
 2. **Velocidad cósmica rápida (Quieto / Lento / Suave) en VR** en *Espacio profundo* y *Nebulosa lejana*.
 3. **Sentido de la oleada elegible** (cerca→lejos / lejos→cerca) o intensidad «sutil / plena» de la respiración de la nebulosa, si Raúl la quiere más o menos presente.
+
+---
+
+## Ronda 18 · 2026-12-23 00:46 CET
+**Decisión**: Completar **Disolución final** sincronizando el sonido espacial del cuerpo, su filtro de calidez acústica y la emisión de destellos de manos (incluyendo *Manos que se deshacen*) con la curva coseno de la Ronda 15, manteniendo el *Paisaje cósmico* intacto hasta el cierre armónico de los últimos 14 s.
+
+### Qué se ha cambiado (`main.js`)
+- **Audio corporal acoplado a Disolución final**: en `audio.applyMute` y `audio.update`, la ganancia del zumbido espacial del pecho (`master.gain`) se multiplica por `bodyDissolveAtten()` (`finalDissolveMul()`), y su filtro paso-bajo (`filter.frequency`) se cierra suavemente (`0,45 + 0,55 · dAtt`) para alejarse con calidez mientras el cuerpo se disuelve. El *Paisaje cósmico* (`cosmicMaster`) permanece sereno al 100 % hasta los últimos 14 s y el cuenco armónico. Cuando Disolución final está desactivada, `dAtt = 1` (comportamiento intacto).
+- **Destellos de manos y *Manos que se deshacen***: `updateHands` y `updateManosDeshacen` escalan su tasa de emisión por `bodyPresence.factor` (0 cuando `bodyPresence.hidden`, ahorrando CPU en Quest), y `mdPts` pasa a formar parte de `bodyPresence.objs` para desvanecerse y ocultarse limpiamente tanto en *Solo entorno* como en *Disolución final*.
+- **Subtítulo del menú VR**: en curso durante la disolución indica «cuerpo, manos y sonido fundiéndose» (o «sonido corporal fundiéndose» en *Solo entorno*, p. ej. *Dormir 15'*).
+- **Telemetría**: expuestos `audio.bodyDissolve`, `audio.bodyTarget`, `hands.emitScale`, `md.emitScale` y `mdPts` en `window.__cuerpoLuz`.
+
+### Verificación (Playwright + Chromium headless, SwiftShader)
+- `node --check main.js && node --check realismo.js`: OK.
+- **0 pageerror, 0 console.error, gl.getError() === 0** en barrido de 8 vistas (`negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `nebulosa-lejana`, `playa-16k`).
+- Disolución final OFF: `bodyDissolve = 1`, `handEmitScale = 1`, sin cambios respecto a rondas anteriores.
+- Disolución final ON (temporizador 5 min, ventana 75 s):
+  - Antes de la ventana (`rem = 150 s`): `bodyDissolve = 1`, `bodyTargetRatio = 1`, `handEmitScale = 1`, `mdEmitScale = 1`.
+  - Mitad de ventana (`rem = 37,5 s`): `bodyDissolve = 0,499`, `bodyTargetRatio = 0,499`, `cosmicRatio = 1`, `filterRatio = 0,7244`, `handEmitScale = 0,4993`, `mdEmitScale = 0,4993`.
+  - Completada (`phase = completed`): `bodyDissolve = 0`, `bodyTarget = 0`, `bodyHidden = true`, `handEmitScale = 0`, `mdEmitScale = 0`, `mdPts.visible = false`.
+- Preset `Dormir 15'` a mitad de disolución (`rem = 90 s`): `bodyDissolve = 0,4999` con `cosmicActive = true` al 100 %.
+- Menú 2D (`#gear`) y menú VR (`vrMenu.toggle()`) abren y cierran limpios.
+
+### Hipótesis de mayor valor para la Ronda 19
+1. **Velocidad cósmica rápida (Quieto / Lento / Suave) en VR** en *Espacio profundo* y *Nebulosa lejana* (y persistida en *Mi favorito*).
+2. **Sentido de la oleada elegible** (cerca→lejos / lejos→cerca) o intensidad «sutil / plena» en *Nebulosa que respira*.
+3. **Micro-ajuste de temperatura de color estelar** (Neutro / Cálido / Profundo) en *Espacio profundo* para sesiones nocturnas de descanso visual.
