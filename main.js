@@ -18,7 +18,7 @@ const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy pres
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
 const COLOR_NAMES = { estilo: 'Del estilo', azul: 'Azul', violeta: 'Violeta', rosa: 'Rosa', dorado: 'Dorado', agua: 'Verde agua', blanco: 'Blanco' };
-const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza', orillaMin: 7, membrana: false };
+const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, paisajeCosmico: false, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza', orillaMin: 7, membrana: false };
 try {
   const raw = JSON.parse(localStorage.getItem(STORE) || 'null');
   if (raw && typeof raw === 'object') { Object.assign(prefs, raw); if (raw.ver !== 2 && prefs.mode === 'auto') prefs.mode = '0'; }  // nada rota solo por defecto
@@ -78,6 +78,9 @@ prefs.density = Math.min(1.2, Math.max(0.5, +prefs.density || 1));
 prefs.volume = Math.min(1, Math.max(0, prefs.volume == null ? 0.2 : +prefs.volume));
 if (Number.isNaN(prefs.volume)) prefs.volume = 0.2;
 prefs.sound = prefs.sound !== false && prefs.sound !== 0 && prefs.sound !== 'off';
+prefs.paisajeCosmico = prefs.paisajeCosmico === true || prefs.paisajeCosmico === 1 || prefs.paisajeCosmico === 'on';
+if (params.get('paisaje') === '1' || params.get('paisaje') === 'on') prefs.paisajeCosmico = true;
+if (params.get('paisaje') === '0' || params.get('paisaje') === 'off') prefs.paisajeCosmico = false;
 if (prefs.mode !== 'auto') prefs.mode = String(Math.max(0, Math.min(3, parseInt(prefs.mode, 10) || 0)));
 function savePrefs() { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch (e) {} }
 function motion() { return SPEED[prefs.speed] || 0.4; }
@@ -1505,6 +1508,7 @@ function syncGuiaAudio(forceSeek) {
   }
   if (guided.state === 'run') { if (guiaAud.paused) guiaAud.play().catch(() => {}); }
   else if (!guiaAud.paused) try { guiaAud.pause(); } catch (e) {}
+  if (typeof audio !== 'undefined' && audio && audio.applyPrefs) audio.applyPrefs();
 }
 const guided = {
   state: 'idle', t: 0, last: 0, rev: 0,
@@ -3135,18 +3139,58 @@ if (vrBtn) {
 const audio = (() => {
   const FADE = 3.6;
   const MASTER = 0.16;
-  let ctx, panner, filter, fadeGain, breathGain, master, started = false, failed = false;
+  const COSMIC_MASTER = 0.19;
+  const DUCK_LEVEL = 0.22;
+  const CHIME_NOTES = [256, 320, 384, 512, 576, 640, 768];
+  let ctx, panner, filter, fadeGain, breathGain, bodyMix, master, started = false, failed = false;
+
+  // Paisaje sonoro cósmico procedimental (binaural/estéreo, 0 KB, sin leaks)
+  let cosmicHp, cosmicBreathFilter, cosmicBreathGain, cosmicSceneGain, cosmicDuckGain, cosmicMaster;
+  let breezeBp, breezeLp, breezeGain, breezePan;
+  let chimeOsc = [], chimeGain = [], chimePan = [];
+  let nextChimeTime = 3.5, chimeIdx = 0, chimeCount = 0;
+  const cState = {
+    enabled: false, active: false, sceneWeight: 0, duck: 1, breath: 0,
+    filterHz: 240, gain: 0.85, breezePan: 0, master: 0,
+  };
 
   function ok() { return !!(window.AudioContext || window.webkitAudioContext); }
 
+  function finite(v, fb) { return Number.isFinite(v) ? v : fb; }
+
   function setP(param, v, t) {
     if (!param || !ctx) return;
+    const val = finite(v, 0);
     const now = ctx.currentTime;
     try {
       param.cancelScheduledValues(now);
-      param.setValueAtTime(Number.isFinite(param.value) ? param.value : v, now);
-      if (t > 0) param.linearRampToValueAtTime(v, now + t);
-    } catch (e) { try { param.value = v; } catch (err) {} }
+      param.setValueAtTime(Number.isFinite(param.value) ? param.value : val, now);
+      if (t > 0) param.linearRampToValueAtTime(val, now + t);
+      else param.setValueAtTime(val, now);
+    } catch (e) { try { param.value = val; } catch (err) {} }
+  }
+
+  function smooth(param, v, tau) {
+    if (!param || !ctx) return;
+    const val = finite(v, 0);
+    const tc = Math.max(0.015, finite(tau, 0.2));
+    try { param.setTargetAtTime(val, ctx.currentTime, tc); }
+    catch (e) { try { param.value = val; } catch (err) {} }
+  }
+
+  function sceneCosmicWeight(sc) {
+    if (sc === 'espacio-profundo' || sc === 'respiracion-estelar') return 1.0;
+    if (sc === 'universo' || sc === 'expansion' || sc === 'llega' || sc === 'cosmos-real' || sc === 'cosmos-rt') return 0.75;
+    if (sc === 'orilla' || sc === 'orilla-real' || sc === 'orilla-rt') return 0.30;
+    return 0.45;
+  }
+
+  function isVoiceActive() {
+    const hasVoice = prefs.guia === 'sanacion' || prefs.guia === 'cosmico';
+    if (!hasVoice) return false;
+    if (gOn && guided.state === 'run') return true;
+    try { if (guiaAud && !guiaAud.paused && !guiaAud.ended) return true; } catch (e) {}
+    return false;
   }
 
   function write3(ax, ay, az, x, y, z) {
@@ -3176,9 +3220,137 @@ const audio = (() => {
   }
 
   function applyMute(sec) {
-    if (!master) return;
-    const on = prefs.sound !== false && prefs.volume > 0 && !gOn;   // en la guiada el zumbido no suena: el audio va por los auriculares
-    setP(master.gain, on ? MASTER * prefs.volume : 0, sec);
+    const vol = clamp(finite(prefs.volume, 0.2), 0, 1);
+    const soundOn = prefs.sound !== false && vol > 0;
+    const bodyOn = soundOn && !gOn;   // en la guiada el zumbido corporal no suena
+    const cosmicOn = prefs.paisajeCosmico === true && soundOn;
+    const sw = sceneCosmicWeight(prefs.scene);
+    const duck = isVoiceActive() ? DUCK_LEVEL : 1.0;
+
+    cState.enabled = prefs.paisajeCosmico === true;
+    cState.active = cosmicOn;
+    cState.sceneWeight = sw;
+    cState.duck = duck;
+    cState.master = cosmicOn ? COSMIC_MASTER * vol : 0;
+
+    if (!ctx) return;
+    const tau = Math.max(0.08, finite(sec, 0.25));
+    if (master) smooth(master.gain, bodyOn ? MASTER * vol : 0, tau);
+    if (bodyMix) {
+      const soften = cosmicOn && (prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar') ? 0.35 : 1.0;
+      smooth(bodyMix.gain, soften, 0.65);
+    }
+    if (cosmicMaster) smooth(cosmicMaster.gain, cState.master, cosmicOn ? 0.45 : 0.32);
+    if (cosmicSceneGain) smooth(cosmicSceneGain.gain, sw, 0.85);
+    if (cosmicDuckGain) smooth(cosmicDuckGain.gain, duck, duck < 1 ? 0.35 : 0.75);
+  }
+
+  function makePinkBrownBuffer(ac) {
+    const len = Math.max(ac.sampleRate * 4, 44100);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, brown = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179;
+      b1 = 0.99332 * b1 + w * 0.0750759;
+      b2 = 0.96900 * b2 + w * 0.1538520;
+      b3 = 0.86650 * b3 + w * 0.3104856;
+      b4 = 0.55000 * b4 + w * 0.5329522;
+      b5 = -0.7616 * b5 - w * 0.0168980;
+      const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.045;
+      b6 = w * 0.115926;
+      brown = (brown + 0.02 * w) / 1.02;
+      d[i] = clamp(pink * 0.65 + brown * 0.55, -0.9, 0.9);
+    }
+    // Fundido cruzado en los extremos para bucle completamente sin costura
+    const xf = Math.min(2048, len >> 3);
+    for (let i = 0; i < xf; i++) {
+      const a = i / xf;
+      d[i] = d[i] * a + d[len - xf + i] * (1 - a);
+    }
+    return buf;
+  }
+
+  function buildCosmic(ac) {
+    const cosmicSum = ac.createGain(); cosmicSum.gain.value = 1;
+    const makePan = (val) => {
+      if (ac.createStereoPanner) {
+        const p = ac.createStereoPanner();
+        p.pan.value = val;
+        return p;
+      }
+      return ac.createGain();
+    };
+
+    // Capa A: Drone armónico binaural (quinta + octava, desafinación L/R ~1,6 Hz para calma profunda)
+    const panL = makePan(-0.78), panR = makePan(0.78);
+    panL.connect(cosmicSum); panR.connect(cosmicSum);
+    const leftSpecs = [
+      { f: 64.0, g: 0.42 },
+      { f: 96.0, g: 0.16 },
+      { f: 128.0, g: 0.11 },
+      { f: 192.0, g: 0.04 },
+    ];
+    const rightSpecs = [
+      { f: 65.6, g: 0.42 },
+      { f: 97.6, g: 0.16 },
+      { f: 128.8, g: 0.11 },
+      { f: 193.2, g: 0.04 },
+    ];
+    for (const s of leftSpecs) {
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = s.f;
+      const g = ac.createGain(); g.gain.value = s.g;
+      o.connect(g); g.connect(panL); o.start();
+    }
+    for (const s of rightSpecs) {
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = s.f;
+      const g = ac.createGain(); g.gain.value = s.g;
+      o.connect(g); g.connect(panR); o.start();
+    }
+
+    // Capa B: Brisa cósmica (ruido rosa/marrón ultra-filtrado con paneo estéreo lento)
+    const noise = ac.createBufferSource();
+    noise.buffer = makePinkBrownBuffer(ac);
+    noise.loop = true;
+    breezeBp = ac.createBiquadFilter();
+    breezeBp.type = 'bandpass'; breezeBp.frequency.value = 260; breezeBp.Q.value = 0.72;
+    breezeLp = ac.createBiquadFilter();
+    breezeLp.type = 'lowpass'; breezeLp.frequency.value = 920; breezeLp.Q.value = 0.5;
+    breezeGain = ac.createGain(); breezeGain.gain.value = 0.15;
+    breezePan = makePan(0);
+    noise.connect(breezeBp); breezeBp.connect(breezeLp); breezeLp.connect(breezeGain);
+    breezeGain.connect(breezePan); breezePan.connect(cosmicSum);
+    noise.start();
+
+    // Capa C: 2 osciladores persistentes para destellos armónicos cristalinos (0 leaks de nodos)
+    chimeOsc = []; chimeGain = []; chimePan = [];
+    for (let i = 0; i < 2; i++) {
+      const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = CHIME_NOTES[i];
+      const g = ac.createGain(); g.gain.value = 0;
+      const p = makePan(i === 0 ? -0.45 : 0.45);
+      o.connect(g); g.connect(p); p.connect(cosmicSum);
+      o.start();
+      chimeOsc.push(o); chimeGain.push(g); chimePan.push(p);
+    }
+
+    // Bus maestro cósmico (estéreo/binaural directo a destino, sin pasar por panner mono HRTF)
+    cosmicHp = ac.createBiquadFilter();
+    cosmicHp.type = 'highpass'; cosmicHp.frequency.value = 30; cosmicHp.Q.value = 0.5;
+    cosmicBreathFilter = ac.createBiquadFilter();
+    cosmicBreathFilter.type = 'lowpass'; cosmicBreathFilter.frequency.value = 240; cosmicBreathFilter.Q.value = 0.58;
+    cosmicBreathGain = ac.createGain(); cosmicBreathGain.gain.value = 0.85;
+    cosmicSceneGain = ac.createGain(); cosmicSceneGain.gain.value = sceneCosmicWeight(prefs.scene);
+    cosmicDuckGain = ac.createGain(); cosmicDuckGain.gain.value = isVoiceActive() ? DUCK_LEVEL : 1.0;
+    cosmicMaster = ac.createGain(); cosmicMaster.gain.value = 0;
+
+    cosmicSum.connect(cosmicHp);
+    cosmicHp.connect(cosmicBreathFilter);
+    cosmicBreathFilter.connect(cosmicBreathGain);
+    cosmicBreathGain.connect(cosmicSceneGain);
+    cosmicSceneGain.connect(cosmicDuckGain);
+    cosmicDuckGain.connect(cosmicMaster);
+    cosmicMaster.connect(ac.destination);
   }
 
   function build() {
@@ -3209,6 +3381,7 @@ const audio = (() => {
     air.type = 'lowpass'; air.frequency.value = 620; air.Q.value = 0.45;
     breathGain = ctx.createGain(); breathGain.gain.value = 0.7;
     fadeGain = ctx.createGain(); fadeGain.gain.value = 0;
+    bodyMix = ctx.createGain(); bodyMix.gain.value = 1;
     master = ctx.createGain(); master.gain.value = 0;
     panner = ctx.createPanner();
     try { panner.panningModel = 'HRTF'; } catch (e) { panner.panningModel = 'equalpower'; }
@@ -3219,14 +3392,16 @@ const audio = (() => {
     panner.coneInnerAngle = 360;
     panner.coneOuterAngle = 360;
     sum.connect(hip); hip.connect(filter); filter.connect(air);
-    air.connect(breathGain); breathGain.connect(fadeGain); fadeGain.connect(master);
+    air.connect(breathGain); breathGain.connect(fadeGain); fadeGain.connect(bodyMix); bodyMix.connect(master);
     master.connect(panner); panner.connect(ctx.destination);
+    buildCosmic(ctx);
   }
 
   function arm() {
     if (failed) return;
     if (started) {
       if (ctx && ctx.state === 'suspended') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+      applyMute(0.18);
       return;
     }
     if (!ok()) { failed = true; return; }
@@ -3238,25 +3413,93 @@ const audio = (() => {
       fadeGain.gain.cancelScheduledValues(now);
       fadeGain.gain.setValueAtTime(0, now);
       fadeGain.gain.linearRampToValueAtTime(1, now + FADE);
-      applyMute(0.02);
+      applyMute(0.25);
     } catch (e) { failed = true; ctx = null; }
+  }
+
+  function triggerChime(t) {
+    if (!ctx || chimeOsc.length === 0) return;
+    const idx = chimeIdx % chimeOsc.length;
+    chimeIdx++;
+    chimeCount++;
+    const freq = CHIME_NOTES[(chimeCount * 3 + Math.floor(t)) % CHIME_NOTES.length];
+    const panVal = Math.sin(t * 0.73 + idx * 2.1) * 0.62;
+    const now = ctx.currentTime;
+    try {
+      chimeOsc[idx].frequency.setTargetAtTime(freq, now, 0.03);
+      if (chimePan[idx].pan) chimePan[idx].pan.setTargetAtTime(panVal, now, 0.08);
+      chimeGain[idx].gain.cancelScheduledValues(now);
+      chimeGain[idx].gain.setTargetAtTime(0.032, now, 0.45);
+      chimeGain[idx].gain.setTargetAtTime(0, now + 1.85, 1.45);
+    } catch (e) {}
   }
 
   let lastTime = 0;
   function update(time) {
-    lastTime = time;
+    const t = finite(time, 0);
+    lastTime = t;
     if (!started || failed || !ctx) return;
     try {
-      const breath = 0.5 + 0.5 * Math.sin(time * Math.PI * 2 * (prefs.pulse / 60));
+      const breath = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * (prefs.pulse / 60));
       breathGain.gain.value = 0.52 + 0.48 * breath;
       filter.frequency.value = 145 + 255 * breath;
       setListener();
+
+      // Actualización continua del paisaje cósmico (sin clics ni NaN)
+      const vol = clamp(finite(prefs.volume, 0.2), 0, 1);
+      const soundOn = prefs.sound !== false && vol > 0;
+      const cosmicOn = prefs.paisajeCosmico === true && soundOn;
+      const sw = sceneCosmicWeight(prefs.scene);
+      const duck = isVoiceActive() ? DUCK_LEVEL : 1.0;
+
+      // Sincronización exacta con la curva respiratoria fisiológica en «Respiración estelar»
+      const amb = 0.5 + 0.5 * Math.sin(t * 0.24);
+      const rw = (typeof respState !== 'undefined' && respState) ? clamp(finite(respState.alpha, 0), 0, 1) : 0;
+      const rb = (typeof respState !== 'undefined' && respState) ? clamp(finite(respState.breath, 0), 0, 1) : amb;
+
+      const fAmb = 210 + 140 * amb;
+      const fResp = 185 + 355 * rb;
+      const fHz = fAmb * (1 - rw) + fResp * rw;
+
+      const gAmb = 0.82 + 0.14 * amb;
+      const gResp = 0.62 + 0.38 * rb;
+      const bGain = gAmb * (1 - rw) + gResp * rw;
+
+      const bpAmb = 240 + 80 * amb;
+      const bpResp = 210 + 220 * rb;
+      const bpHz = bpAmb * (1 - rw) + bpResp * rw;
+
+      const panVal = Math.sin(t * 0.11) * 0.65;
+
+      cState.enabled = prefs.paisajeCosmico === true;
+      cState.active = cosmicOn;
+      cState.sceneWeight = sw;
+      cState.duck = duck;
+      cState.breath = rw > 0.01 ? rb : amb;
+      cState.filterHz = fHz;
+      cState.gain = bGain;
+      cState.breezePan = panVal;
+      cState.master = cosmicOn ? COSMIC_MASTER * vol : 0;
+
+      smooth(cosmicBreathFilter.frequency, fHz, 0.12);
+      smooth(cosmicBreathGain.gain, bGain, 0.12);
+      smooth(breezeBp.frequency, bpHz, 0.16);
+      if (breezePan && breezePan.pan) smooth(breezePan.pan, panVal, 0.2);
+      smooth(cosmicSceneGain.gain, sw, 0.85);
+      smooth(cosmicDuckGain.gain, duck, duck < 1 ? 0.35 : 0.75);
+      smooth(cosmicMaster.gain, cState.master, cosmicOn ? 0.45 : 0.32);
+
+      // Destellos armónicos cristalinos espaciados (solo cuando el paisaje cósmico está activo y no atenuado por voz)
+      if (cosmicOn && sw >= 0.7 && duck > 0.5 && t >= nextChimeTime) {
+        triggerChime(t);
+        nextChimeTime = t + 7.5 + ((chimeCount * 2.3) % 5.5);
+      }
     } catch (e) {}
   }
 
   return {
     arm, update,
-    applyPrefs() { try { applyMute(0.18); } catch (e) {} },
+    applyPrefs() { try { applyMute(0.22); } catch (e) {} },
     get started() { return started; },
     get failed() { return failed; },
     get state() { return ctx ? ctx.state : (failed ? 'failed' : 'idle'); },
@@ -3273,6 +3516,26 @@ const audio = (() => {
       const L = ctx && ctx.listener;
       return L && L.positionX ? [L.positionX.value, L.positionY.value, L.positionZ.value] : null;
     },
+    get cosmic() {
+      return {
+        enabled: cState.enabled,
+        active: cState.active,
+        sceneWeight: cState.sceneWeight,
+        duck: cState.duck,
+        breath: cState.breath,
+        filterHz: cState.filterHz,
+        gain: cState.gain,
+        breezePan: cState.breezePan,
+        master: cState.master,
+        nodeFilterHz: cosmicBreathFilter ? finite(cosmicBreathFilter.frequency.value, 0) : 0,
+        nodeGain: cosmicBreathGain ? finite(cosmicBreathGain.gain.value, 0) : 0,
+        nodeSceneGain: cosmicSceneGain ? finite(cosmicSceneGain.gain.value, 0) : 0,
+        nodeDuckGain: cosmicDuckGain ? finite(cosmicDuckGain.gain.value, 1) : 1,
+        nodeMaster: cosmicMaster ? finite(cosmicMaster.gain.value, 0) : 0,
+        chimes: chimeCount,
+        binauralHz: [64.0, 65.6],
+      };
+    },
   };
 })();
 function unlockAudio() { try { audio.arm(); } catch (e) {} }
@@ -3283,7 +3546,9 @@ window.addEventListener('keydown', unlockAudio, { capture: true });
 
 /* ------------------------------------------------- elecciones (menú VR y 2D) */
 function chooseMode(mode) { ui.applyMode(String(mode)); }
-function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (isOri(id)) { ori.reset(); prefs.oriLast = id; } if (isCos(id)) prefs.cosLast = id; savePrefs(); ui.sync(); vrMenu.dirty(); }
+function chooseScene(id) { if (!SCENES.includes(id)) return; prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (isOri(id)) { ori.reset(); prefs.oriLast = id; } if (isCos(id)) prefs.cosLast = id; savePrefs(); ui.sync(); vrMenu.dirty(); audio.applyPrefs(); }
+function chooseSound(on) { prefs.sound = !!on; unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
+function choosePaisaje(on) { prefs.paisajeCosmico = !!on; if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true; unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseMembrana(on) { prefs.membrana = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseFrases(on) { prefs.frasesOn = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseManos(on) { prefs.manosDeshacer = !!on; if (on && typeof md !== 'undefined') md.t = 0; savePrefs(); ui.sync(); vrMenu.dirty(); }
@@ -3512,9 +3777,10 @@ const vrMenu = (() => {
         yb = 480;
       }
       text('OPCIONES · toca para encender o apagar', 38, yb + 8, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
-      button(36, yb + 22, 248, 60, (prefs.frasesOn ? '✓ ' : '') + 'Frases de luz', { sel: prefs.frasesOn, small: true, fs: 17, act: () => chooseFrases(!prefs.frasesOn) });
-      button(292, yb + 22, 248, 60, (prefs.manosDeshacer ? '✓ ' : '') + 'Manos que se deshacen', { sel: prefs.manosDeshacer, small: true, fs: 15, act: () => chooseManos(!prefs.manosDeshacer) });
-      button(548, yb + 22, 236, 60, (prefs.membrana ? '✓ ' : '') + 'La membrana', { sel: prefs.membrana, small: true, fs: 17, act: () => chooseMembrana(!prefs.membrana) });
+      button(36, yb + 22, 181, 60, (prefs.frasesOn ? '✓ ' : '') + 'Frases de luz', { sel: prefs.frasesOn, small: true, fs: 15, act: () => chooseFrases(!prefs.frasesOn) });
+      button(225, yb + 22, 181, 60, (prefs.manosDeshacer ? '✓ ' : '') + 'Deshacer manos', { sel: prefs.manosDeshacer, small: true, fs: 14, act: () => chooseManos(!prefs.manosDeshacer) });
+      button(414, yb + 22, 181, 60, (prefs.membrana ? '✓ ' : '') + 'La membrana', { sel: prefs.membrana, small: true, fs: 15, act: () => chooseMembrana(!prefs.membrana) });
+      button(603, yb + 22, 181, 60, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
     } else {
       text('ESTILO DE ENERGÍA', 38, 210, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       STATES.forEach((st, k) => {
@@ -3848,6 +4114,7 @@ const ui = (() => {
     setPressed(document.getElementById('opt-trunk'), 'data-trunk', prefs.trunk ? 'on' : 'off');
     setPressed(document.getElementById('opt-speed'), 'data-speed', prefs.speed);
     setPressed(document.getElementById('opt-sound'), 'data-sound', prefs.sound ? 'on' : 'off');
+    setPressed(document.getElementById('opt-paisaje'), 'data-paisaje', prefs.paisajeCosmico ? 'on' : 'off');
     br.value = prefs.brightness; pu.value = prefs.pulse; es.value = prefs.space; de.value = prefs.density;
     vo.value = prefs.volume;
     label();
@@ -3950,8 +4217,12 @@ const ui = (() => {
   slide(vo, 'volume', () => audio.applyPrefs());
   document.getElementById('opt-sound').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-sound]'); if (!b) return;
-    prefs.sound = b.getAttribute('data-sound') !== 'off';
-    unlockAudio(); audio.applyPrefs(); savePrefs(); sync();
+    chooseSound(b.getAttribute('data-sound') !== 'off');
+  });
+  const optPaisaje = document.getElementById('opt-paisaje');
+  if (optPaisaje) optPaisaje.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-paisaje]'); if (!b) return;
+    choosePaisaje(b.getAttribute('data-paisaje') === 'on');
   });
   sync();
   if (prefs.mode !== 'auto') { setState(parseInt(prefs.mode, 10)); snapParams(); }
@@ -3982,4 +4253,4 @@ checkXR();
   if (gOn && gt >= 0) { guided.start(); guided.seek(gt, true, false); simulate(6); ui.sync(); }
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

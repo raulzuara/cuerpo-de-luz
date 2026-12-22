@@ -87,3 +87,39 @@ Crear la nueva vista aditiva **«Respiración estelar»** (`respiracion-estelar`
 4. **Idea de Raúl — Playa en 8K real («Orilla realista»):** pidió llevar la foto HDRI de la playa a 8K porque en 2K aún se veía blanda en gafas.
    - **Implementado:** descargado el panorama master CC0 nativo `8192 × 4096` de «Secluded Beach» (Poly Haven) como `assets/orilla_cielo_8k.jpg` (con respaldo `assets/orilla_cielo_4k.jpg`) e integrada carga progresiva instantánea en `realismo.js`: muestra `2k` al instante y actualiza automáticamente a `8k` (con mipmaps + anisotropía) si `maxTextureSize >= 8192` (Quest 2/3/Pro), o `4k` si el límite es `4096`.
    - **Nota para siguientes rondas del bucle:** vigilar nitidez de la arena/agua frente al cielo 8K en `orilla-real` y priorizar siempre negro puro y limpieza visual en «Espacio profundo».
+
+## Ronda 3 · 2026-12-22 17:19 CET
+
+### Decisión tomada
+Añadir un **paisaje sonoro cósmico procedimental binaural/estéreo** (Web Audio API, 0 KB de descarga, cero leaks) opcional y apagado por defecto, integrado de forma aditiva con el motor de audio espacial existente, sincronizado en fase exacta con la curva respiratoria de «Respiración estelar» y con *ducking* automático al reproducir guiones con voz.
+
+### Cambios realizados
+- `main.js` (motor `audio`):
+  - **Capa A (drone armónico binaural)**: 4 armónicos senoidales (fundamental 64 Hz, quinta 96 Hz, octava 128 Hz, quinta alta 192 Hz) con desafinación binaural L/R de ~1,6 Hz (`StereoPannerNode` en `-0,78 / +0,78`) para calma profunda en gafas Quest.
+  - **Capa B (brisa cósmica)**: buffer procedural de 4 s de ruido rosa/marrón con fundido cruzado en extremos (bucle sin costura), filtrado paso-banda/paso-bajo y paneo estéreo lento.
+  - **Capa C (destellos armónicos cristalinos)**: pool fijo de 2 osciladores persistentes (0 creación/destrucción de nodos, cero leaks) con notas pentatónicas/cósmicas muy espaciadas (7,5–13 s) y envolvente suave con `setTargetAtTime`.
+  - **Sincronización con «Respiración estelar»**: cuando `respState.alpha > 0,01`, el filtro paso-bajo (`185 → 540 Hz`), la envolvente (`0,62 → 1,0`) y el paso-banda de la brisa (`210 → 430 Hz`) siguen en fase exacta `respState.breath` (curva fisiológica 40 % inhalación / 60 % exhalación), permitiendo seguir el ritmo incluso con los ojos cerrados.
+  - **Adaptación por escena y respeto al sonido previo**: peso `1,0` en `espacio-profundo` y `respiracion-estelar` (suavizando el drone corporal mono a `0,35` para evitar embarramiento), `0,75` en vistas espaciales, `0,45` en neutras y `0,30` en `orilla*`, con rampas `setTargetAtTime` sin clics ni `NaN`.
+  - **Ducking automático con voz**: al reproducirse `espacio-de-sanacion` o `viaje-cosmico`, atenúa suavemente a `22 %` (`0,22`) y recupera `100 %` al pausar, finalizar o volver a personalizada.
+  - **Preferencia y controles**: `prefs.paisajeCosmico` apagado por defecto (`false`), control `Paisaje cósmico (binaural)` en menú 2D (`index.html`) y botón `Paisaje cósmico` en la fila `OPCIONES` del menú VR (con deduplicación de 260 ms intacta).
+- `index.html`: añadido selector `#opt-paisaje` (Apagado / Encendido) dentro de `#sec-snd`.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: exit 0 sin errores.
+- Playwright + Chromium Headless + WebGL:
+  - 0 `pageerror`, 0 `console.error`, `gl.getError() === 0`.
+  - Estado por defecto confirmado: `prefs.paisajeCosmico === false`, `audio.cosmic.master === 0`.
+  - Menú 2D (`#gear` → `#panel.open`) y activación/desactivación vía `#opt-paisaje`: `AudioContext` pasa a `running`, todos los parámetros finitos (0 `NaN`).
+  - `espacio-profundo`: `sceneWeight = 1`, destellos y paneo activos sin errores.
+  - `respiracion-estelar`: seguimiento exacto de `respState.breath` (valle `185 Hz / 0,62` → pico `540 Hz / 1,0` → exhalación `236,9 Hz / 0,676`).
+  - Ducking con voz: `espacio-de-sanacion` y `viaje-cosmico` bajan a `0,22` al reproducir y vuelven a `1,0` al pausar o salir.
+  - Menú VR: `vrMenu.toggle()` y `vrMenu.press()` verificados con deduplicación de 260 ms sobre el botón `Paisaje cósmico`.
+  - Recorrido completo de 12 escenas principales (`negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `orilla-real`, `cosmos-real`, `blanco`, `tonos`, `expansion`, `llega`, `abierto`, `atravesar`) con 0 errores WebGL.
+
+### Hipótesis de mayor valor para la Ronda 4
+1. **Nitidez de arena y agua en «Orilla realista» frente al cielo 8K**: mejorar micro-relieve normal/especular del agua y detalle de la orilla para que estén a la altura del panorama 8K recién añadido en Quest 3.
+2. **Estelas gravitatorias ultra-sutiles al mover las manos en «Espacio profundo» / «Respiración estelar»**: respuesta muy delicada de las manos de luz en vistas espaciales (sin acercar nunca partículas a la cara, respetando `min >= 4,2 m` y negro puro).
+3. **Selector de ritmo respiratorio en «Respiración estelar»** (4-6 relajante vs. 5-5 coherencia cardíaca) desde el menú VR sin añadir ruido visual.
+
+### Idea de herramienta / recurso externo útil
+- **Resonance Audio (Web Audio SDK, open source de Google)** o impulsos IR sintéticos cortos de cámara reverberante (convolver de <1 s generado por código) si en futuras rondas se quisiera añadir cola espacial binaural a las voces guiadas sin subir peso de descarga.
