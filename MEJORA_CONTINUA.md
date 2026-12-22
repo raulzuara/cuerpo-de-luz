@@ -123,3 +123,34 @@ Añadir un **paisaje sonoro cósmico procedimental binaural/estéreo** (Web Audi
 
 ### Idea de herramienta / recurso externo útil
 - **Resonance Audio (Web Audio SDK, open source de Google)** o impulsos IR sintéticos cortos de cámara reverberante (convolver de <1 s generado por código) si en futuras rondas se quisiera añadir cola espacial binaural a las voces guiadas sin subir peso de descarga.
+---
+
+## Ronda 4 · 2026-12-22 17:50 CET
+
+### Decisión tomada
+Elevar la **nitidez y el realismo de la arena y el agua en «Orilla realista»** (`realismo.js`) para ponerlos a la altura del cielo 8K recién incorporado a petición de Raúl, manteniendo un presupuesto GPU ligero (72–90 fps en Quest) y sin tocar ninguna de las vistas espaciales ni el menú VR.
+
+### Cambios realizados (`realismo.js`)
+1. **Anisotropía hasta 8× (`maxAniso`)**: subida del tope de `4` a `8` en texturas con mipmaps (`arena_color`, `arena_normal`, `agua_normal`, `orilla_cielo_8k` y planetas) para evitar el desenfoque en ángulos rasantes sobre la arena y el agua en Meta Quest.
+2. **Arena PBR de doble frecuencia + película húmeda reflectante**:
+   - Segundo muestreo rotado de `uSandN` a alta frecuencia (`suv * 2.85`) desvanecido con la distancia (`nearSand`) para grano táctil cercano sin aliasing lejano.
+   - Película húmeda en la franja de marea (`wetFilm`) con normal suavizada y reflejo Fresnel del cielo 8K sobre la arena mojada, más micro-destellos sutiles de cuarzo en la arena cercana.
+3. **Agua de 3 octavas (rizos capilares) y espuma orgánica en capas**:
+   - Tercera octava de normales capilares (`w * 0.41`) con atenuación por distancia (`nearWater`) para nitidez de primer plano sin centelleo en el horizonte.
+   - Atenuación de brillo solar lejano (`glintFade`) para mayor limpieza estereoscópica en VR, espuma de rompiente en tres capas (borde encajado + velo de reflujo + línea de ola) con tinte iluminado por el sol y fusión atmosférica más suave hacia el horizonte 8K.
+
+### Verificación
+- `node --check realismo.js && node --check main.js`: `SYNTAX_OK`.
+- Google Chrome headless con WebGL (Playwright):
+  - `0` `pageerror`, `0` `console.error`.
+  - `orilla-real`: `loaded: 4`, `skyRes: "8k"`, `maxTex: 8192`, `realPlaneVis: true`, `skyDomeVis: true`, `uReady: 0.983`. Captura visual a brillo completo verificada: grano de arena nítido, reflejo húmedo en la orilla, rizos capilares definidos y horizonte integrado con el cielo 8K.
+  - Menú 2D (`#gear` → `#panel.open === true`) y menú VR (`vrMenu.toggle()`) operativos.
+  - Barrido completo de 13 escenas (`negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `orilla-real`, `orilla-rt`, `cosmos-real`, `blanco`, `tonos`, `expansion`, `llega`, `abierto`, `atravesar`) sin errores y con `espacio-profundo` intacto.
+
+### Hipótesis de mayor valor para la Ronda 5
+1. **Selector de ritmo respiratorio + háptica suave opcional en «Respiración estelar»**: elegir patrón 4-6 relajante, 5-5 coherencia cardíaca o 4-7-8 descanso desde el menú 2D/VR (sincronizado con el paisaje sonoro cósmico) y pulso háptico muy suave al iniciar cada inhalación para poder cerrar los ojos en Quest.
+2. **Nueva vista aditiva «Horizonte infinito nocturno»**: cielo negro puro con estrellas a distancia (>= 4,5 m) reflejadas en un espejo de agua calma infinita bajo los pies, dando sensación de calma y profundidad estereoscópica sin nada cerca de la cara.
+3. **Estelas gravitatorias ultra-sutiles en manos de luz para vistas espaciales**: respuesta orgánica muy delicada al mover las manos en «Espacio profundo» / «Respiración estelar» respetando negro puro y distancia mínima >= 4,2 m.
+
+### Idea de herramienta / recurso externo útil
+- **KTX2 / Basis Universal (`KTX2Loader` de Three.js + `toktx`)**: comprimir `orilla_cielo_8k` y texturas 4K en GPU-compressed ASTC/ETC1S reduciría a ~1/4 la VRAM y los tiempos de subida en Meta Quest sin perder nitidez 8K.
