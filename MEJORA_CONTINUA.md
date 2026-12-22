@@ -572,3 +572,33 @@ Implementar la hipótesis #1 de mayor valor para la experiencia estelar en gafas
 1. **«Nebulosa que respira»**: modulación orgánica opcional de las 3 capas volumétricas de *Nebulosa lejana* con el ritmo respiratorio activo (4-6 / 5-5 / 4-7-8), sonido y háptica VR (reutilizando el motor C¹ de la Ronda 13).
 2. **Disolución final también del sonido del cuerpo y destellos de manos**: sincronizar la curva coseno de la Ronda 15 con el audio corporal para un cierre completamente unitario.
 3. **Control rápido de velocidad cósmica (Quieto / Lento / Suave) en VR** dentro de *Espacio profundo* y *Nebulosa lejana* para elegir entre cielo casi inmóvil o deriva muy lenta sin salir de las gafas.
+
+---
+
+## Ronda 17 · 2026-12-23 00:18 CET
+
+### Decisión tomada
+Implementar la hipótesis #1: **«Nebulosa que respira»**, opción aditiva (apagada por defecto) que acopla las 3 capas volumétricas de *Nebulosa lejana* (20 / 44 / 82 m) al motor respiratorio C¹ de la Ronda 13, siguiendo el patrón de «Aurora que respira».
+
+### Cambios realizados
+- **Estado y persistencia**: `prefs.nebulosaResp = false`; URL `?nebulosaResp=1|0` (alias `nebulosa_resp`, `on/off`); `Mi favorito` guarda `nebulosaResp` y lo restaura; favoritos antiguos sin el campo → apagado. `chooseNebulosaResp()` expuesto en `window.__cuerpoLuz`.
+- **Motor C¹ reutilizado**: `updateRespiracion` avanza la fase también con la nebulosa activa; cada capa recibe `uBreathL` = `respCurve(fase − lag)` con `NBL_LAG = [0, 0,045, 0,09]` (oleada lenta de cerca a lejos), respetando el fundido de cambio de ritmo (`_transBlend`). `uBreathMix` compartido sube/baja con constante 1,1 s.
+- **Shader GPU de capas**: `b = (uBreathL−0,5)·2·uBreathMix` (exactamente 0 con la opción apagada → vista base idéntica). Modula expansión (escala de ruido −1,8 %), densidad (umbral del filamento −0,035/−0,02), luminosidad (+16 %) y matiz (cálido al inhalar, frío al exhalar, 55 %).
+- **Sonido y háptica**: el sonido cósmico respiratorio usa `nebState.alpha·breathMix`; háptica VR al cambiar de fase, al 75 % de la intensidad de Aurora (más sutil).
+- **Menú VR (820×580)**: en *Nebulosa lejana*, fila y=428 compactada: `−` · `Densidad XX%` · `+` · `Respira` · `4-6` · `5-5` · `4-7-8` (x=36..784, separación 8 px).
+- **Panel 2D**: nueva sección `#sec-nebulosa` (Serena / Sincronizada); con la opción activa aparece `#sec-resp` (ritmo y háptica).
+
+### Verificación (Playwright + Chromium headless, SwiftShader)
+- `node --check main.js && node --check realismo.js`: OK.
+- **0 pageerror, 0 console.error, gl.getError() === 0** en todo el barrido.
+- OFF: `breathMix = 0`, `uBreathL = [0,5, 0,5, 0,5]` (neutro). ON desde el menú VR: `breathMix → 1`; a lo largo del ciclo las 3 capas recorren ~0→1 en 4-6 (periodo 10 s), 5-5 (10 s) y 4-7-8 (19 s), con desfase entre la capa cercana y la lejana de hasta 0,28–0,62.
+- 2D: `#gear` → panel abierto, `#sec-nebulosa` visible, Serena/Sincronizada funcionan.
+- Menú VR: **0 solapes, 0 fuera de límites** en *Espacio* × 8 escenas + nebulosa ON, cada ritmo, y *Sesión* (27–34 botones); `toggle()` cierra y reabre limpio.
+- URL `nebulosaResp=1/0` OK; `Mi favorito` (nebulosa + ON + 5-5) restaurado con `?preset=mi-favorito`; favorito antiguo sin campo → OFF.
+- Distancias mínimas intactas: nebulosa 9,63 m, aurora 6,83 m.
+- Regresión en negro, universo, espacio-profundo, respiracion-estelar, horizonte-nocturno, aurora-cosmica, nebulosa-lejana y playa-16k: `gl.getError() === 0`.
+
+### Hipótesis de mayor valor para la Ronda 18
+1. **Disolución final también del sonido del cuerpo y destellos de manos** sincronizada con la curva coseno de la Ronda 15.
+2. **Velocidad cósmica rápida (Quieto / Lento / Suave) en VR** en *Espacio profundo* y *Nebulosa lejana*.
+3. **Sentido de la oleada elegible** (cerca→lejos / lejos→cerca) o intensidad «sutil / plena» de la respiración de la nebulosa, si Raúl la quiere más o menos presente.
