@@ -731,19 +731,20 @@ void main(){
       uPrevOk: uP16PrevOk,
       uHiFade: uP16HiFade,
       uAlpha: uP16Alpha,
+      uBright: { value: 1 },
     },
     vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `precision highp float;
 varying vec3 vD;
 uniform sampler2D uPrev;
 uniform samplerCube uCube;
-uniform float uPrevOk, uHiFade, uAlpha;
+uniform float uPrevOk, uHiFade, uAlpha, uBright;
 ${GL_COMMON}
 void main(){
   vec3 d = normalize(vD);
   vec3 cPrev = uPrevOk > 0.5 ? texture2D(uPrev, eqUV(d)).rgb : vec3(0.0);
   vec3 cHi = uHiFade > 0.001 ? textureCube(uCube, d).rgb : cPrev;
-  vec3 col = mix(cPrev, cHi, uHiFade);
+  vec3 col = mix(cPrev, cHi, uHiFade) * uBright;
   float ready = max(uPrevOk, uHiFade);
   float a = uAlpha * ready;
   if (a < 0.01) discard;
@@ -761,6 +762,7 @@ void main(){
     if (p16.hi) p16.hiFade = Math.min(1, p16.hiFade + dt / 0.65);
     uP16HiFade.value = p16.hiFade * p16.hiFade * (3 - 2 * p16.hiFade);
     uP16Alpha.value = p16.vis;
+    playaDome.material.uniforms.uBright.value = Math.min(1.4, Math.max(0.4, Number.isFinite(prefs.brightness) ? prefs.brightness : 1));
     playaDome.visible = p16.vis > 0.01 && (p16.prev === 1 || p16.hi === 1);
     if (playaDome.visible) {
       playaDome.position.copy(head);

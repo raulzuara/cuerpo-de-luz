@@ -347,3 +347,38 @@ Implementar **Presets de sesión en 1 toque («Sesiones rápidas»)** en el men�
 1. **Calibración rápida en VR de brillo y volumen (+ / −)** en la pestaña *Sesión* o *Energía* para ajustar al instante Quest 2 vs Quest 3 sin salir al panel 2D.
 2. **Transición automática de presencia al final del temporizador**: opción suave para bajar de *Plena* a *Sutil* en los últimos 2 minutos y a *Solo entorno* en el cierre armónico, profundizando la disolución final.
 3. **Preset personalizable «Mi favorito» guardado en `localStorage`**: botón de 1 toque para memorizar la combinación actual de escena, ritmo, sonido, presencia y duración del usuario.
+
+---
+
+## Ronda 10 · 2026-12-22 20:45 CET
+
+### Decisión tomada
+Implementar la hipótesis #1 de la Ronda 9: **Calibración rápida en VR de Brillo y Volumen (− / +)** dentro de la pestaña *Sesión* del menú VR (disponible tanto en modo *Personalizada* como en *Guiada*), sincronizada bidireccionalmente con los deslizadores del panel 2D y extendida también a **Playa 16K y los 15 Paisajes 16K**, para ajustar comodidad nocturna/diurna entre Quest 2 (LCD) y Quest 3 sin quitarse las gafas ni salir de inmersivo.
+
+### Cambios realizados
+- **Controles VR de Brillo y Volumen (`main.js`, pestaña *Sesión*, lienzo 820×580)**:
+  - Reorganizado el ritmo vertical de la pestaña *Sesión* (sin solapes, botones táctiles de 42–54 px) para incorporar la franja **CALIBRACIÓN VR · BRILLO Y VOLUMEN** en `y=496..546`:
+    - **Brillo** (`40 % – 140 %`, paso `10 %`): botones `−` y `+` (se deshabilitan al llegar al mínimo/máximo) y píldora central con porcentaje en vivo que devuelve al `100 %` en 1 toque.
+    - **Volumen** (`0 % – 100 %`, paso `10 %`): botones `−` y `+` y píldora central para silenciar/activar sonido al instante; pulsar `+` estando en silencio reactiva automáticamente el audio.
+  - Helpers `setBrightness`, `nudgeBrightness`, `setVolume` y `nudgeVolume` expuestos en `window.__cuerpoLuz`, persistiendo en `localStorage` sin desactivar el preset activo.
+  - Sincronización bidireccional con los deslizadores 2D `#p-brillo` y `#p-volumen` (`vrMenu.dirty()` al moverlos).
+  - Soporte opcional de parámetros URL `?brillo=0.6&volumen=50` (acepta formato decimal o porcentaje, acotado de forma segura).
+- **Extensión de brillo a Paisajes 16K y Playa 16K (`realismo.js`)**:
+  - Añadido uniforme `uBright` (defecto `1.0`) al shader de `playaDome` para que atenuar el brillo en VR suavice también las playas y bosques soleados 16K en sesiones nocturnas; al `100 %` es 100 % idéntico a la versión anterior.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: exit `0`.
+- **Playwright-core + Google Chrome headless (WebGL SwiftShader)** contra servidor HTTP local efímero (cerrado al terminar): **0 pageerror, 0 console.error, gl.getError() = 0**.
+- **Arranque por defecto**: `brightness: 1`, `volume: 0.2`, `sound: true`, `glErr: 0`.
+- **URL `?brillo=0.6&volumen=50`**: arranca en `brightness: 0.6`, `volume: 0.5`, 0 errores.
+- **Menú VR (`?menu3d=1`)**: `vrMenu.toggle()` abre, cierra y reabre limpio; **0 solapes y 0 botones fuera de 820×580** en las 10 configuraciones probadas (*Personalizada*: espacio 25, espacio-resp 29, energía 20, paisajes 23, sesión idle 27, sesión running 27; *Guiada*: guía 11, espacio 29, paisajes 23, sesión idle 27).
+- **Pulsación VR (`vrMenu.press`)**:
+  - Brillo: `1.0 → 0.9 → 0.8` (sincronizado con `#p-brillo = 0.8`), reset central → `1.0`, `+` → `1.1`, botones `−`/`+` deshabilitados en límites `0.4` y `1.4`, deslizador 2D → `0.75` reflejado al instante.
+  - Volumen: `0.2 → 0.3` (sincronizado con `#p-volumen = 0.3`), toque central → silencia (`sound: false`), `+` desde silencio → reactiva sonido (`sound: true`, `0.4`).
+- **Playa 16K / Paisajes 16K**: `playaDome.material.uniforms.uBright` sigue exactamente `0.6` y `1.0`.
+- **Barrido de regresión**: `negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `playa-16k`, `orilla-real`, `cosmos-real` → `gl.getError() = 0`; `espacio-profundo` intacto (**4100 estrellas**).
+
+### Hipótesis de mayor valor para la Ronda 11
+1. **Preset personalizable «Mi favorito» guardado en `localStorage`**: botón de 1 toque en la pestaña *Sesión* (y panel 2D) para memorizar y relanzar la combinación personal exacta de Raúl (escena, ritmo respiratorio, sonido, presencia, temporizador, brillo y volumen).
+2. **Transición automática de presencia en los últimos minutos del temporizador**: opción suave para bajar de *Plena* a *Sutil* y a *Solo entorno* al acercarse el cierre armónico, profundizando la disolución final.
+3. **Nueva vista aditiva «Cúpula de aurora serena» o «Polvo de galaxia lejano»**: cielo nocturno estereoscópico con cintas de luz ultra lentas en el cenit y estrellas a > 5 m (cero partículas cerca de la cara), ampliando el catálogo espacial que más valor da a Raúl.

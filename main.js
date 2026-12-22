@@ -89,11 +89,29 @@ if (lugarP === 'plaza' || lugarP === 'naturaleza') { prefs.atravesarVar = lugarP
 if (fondo === 'atravesar' || fondo === 'lugar') prefs.scene = 'atravesar';
 prefs.speed = SPEED[prefs.speed] ? prefs.speed : 'lento';
 prefs.pulse = Math.min(8, Math.max(4, +prefs.pulse || 4));
-prefs.brightness = Math.min(1.4, Math.max(0.4, +prefs.brightness || 1));
+const BRIGHTNESS_MIN = 0.4, BRIGHTNESS_MAX = 1.4, BRIGHTNESS_STEP = 0.1;
+const VOLUME_MIN = 0, VOLUME_MAX = 1, VOLUME_STEP = 0.1;
+prefs.brightness = Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, +prefs.brightness || 1));
+const brParam = params.get('brillo') || params.get('brightness');
+if (brParam !== null && brParam !== '') {
+  let bv = parseFloat(brParam);
+  if (Number.isFinite(bv)) {
+    if (bv > 2) bv = bv / 100;
+    prefs.brightness = Math.round(Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, bv)) * 100) / 100;
+  }
+}
 prefs.space = Math.min(1.8, Math.max(0.6, +prefs.space || 1));
 prefs.density = Math.min(1.2, Math.max(0.5, +prefs.density || 1));
-prefs.volume = Math.min(1, Math.max(0, prefs.volume == null ? 0.2 : +prefs.volume));
+prefs.volume = Math.min(VOLUME_MAX, Math.max(VOLUME_MIN, prefs.volume == null ? 0.2 : +prefs.volume));
 if (Number.isNaN(prefs.volume)) prefs.volume = 0.2;
+const volParam = params.get('volumen') || params.get('volume');
+if (volParam !== null && volParam !== '') {
+  let vv = parseFloat(volParam);
+  if (Number.isFinite(vv)) {
+    if (vv > 1) vv = vv / 100;
+    prefs.volume = Math.round(Math.min(VOLUME_MAX, Math.max(VOLUME_MIN, vv)) * 100) / 100;
+  }
+}
 prefs.sound = prefs.sound !== false && prefs.sound !== 0 && prefs.sound !== 'off';
 prefs.paisajeCosmico = prefs.paisajeCosmico === true || prefs.paisajeCosmico === 1 || prefs.paisajeCosmico === 'on';
 if (params.get('paisaje') === '1' || params.get('paisaje') === 'on') prefs.paisajeCosmico = true;
@@ -4256,6 +4274,32 @@ function applySessionPreset(id, opts) {
 function chooseMode(mode) { ui.applyMode(String(mode)); }
 function chooseScene(id) { if (!SCENES.includes(id)) return; clearActivePreset(); if (typeof sessionTimer !== 'undefined' && sessionTimer.phase === 'completed') sessionTimer.dismissCompletion(); prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (isOri(id)) { ori.reset(); prefs.oriLast = id; } if (isCos(id)) prefs.cosLast = id; savePrefs(); ui.sync(); vrMenu.dirty(); audio.applyPrefs(); }
 function chooseSound(on) { prefs.sound = !!on; unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
+function setBrightness(v) {
+  const n = Number.isFinite(+v) ? +v : 1;
+  prefs.brightness = Math.round(Math.min(BRIGHTNESS_MAX, Math.max(BRIGHTNESS_MIN, n)) * 100) / 100;
+  savePrefs(); ui.sync(); vrMenu.dirty();
+  return prefs.brightness;
+}
+function nudgeBrightness(delta) {
+  return setBrightness((Number.isFinite(prefs.brightness) ? prefs.brightness : 1) + (+delta || 0));
+}
+function setVolume(v) {
+  const n = Number.isFinite(+v) ? +v : 0.2;
+  prefs.volume = Math.round(Math.min(VOLUME_MAX, Math.max(VOLUME_MIN, n)) * 100) / 100;
+  if (prefs.volume > 0 && !prefs.sound) prefs.sound = true;
+  unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty();
+  return prefs.volume;
+}
+function nudgeVolume(delta) {
+  const cur = prefs.sound ? (Number.isFinite(prefs.volume) ? prefs.volume : 0.2) : 0;
+  const d = +delta || 0;
+  if (d > 0 && !prefs.sound) {
+    prefs.sound = true;
+    const base = prefs.volume > 0.001 ? prefs.volume : 0;
+    return setVolume(base + d);
+  }
+  return setVolume(cur + d);
+}
 function choosePaisaje(on) { prefs.paisajeCosmico = !!on; if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true; if (activePreset && SESSION_PRESETS[activePreset] && !!SESSION_PRESETS[activePreset].paisajeCosmico !== prefs.paisajeCosmico) clearActivePreset(); unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseRespRitmo(id) {
   if (!RESP_RHYTHM_IDS.includes(id)) return;
@@ -4549,32 +4593,32 @@ const vrMenu = (() => {
       button(603, 502, 181, 60, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
     } else if (tab === 'sesion') {
       const st = sessionTimer.phase;
-      text('SESIONES RÁPIDAS · 1 TOQUE', 38, 194, '600 14px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
+      text('SESIONES RÁPIDAS · 1 TOQUE', 38, 186, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
       SESSION_PRESET_IDS.forEach((pid, k) => {
         const pr = SESSION_PRESETS[pid];
         const sel = activePreset === pid;
         const x = 36 + k * 189;
-        button(x, 206, 181, 62, (sel ? '✓ ' : '') + pr.vrTitle, { sel, fs: 16, sub: pr.vrSub, subFs: 12, act: () => applySessionPreset(pid) });
+        button(x, 196, 181, 54, (sel ? '✓ ' : '') + pr.vrTitle, { sel, fs: 15, sub: pr.vrSub, subFs: 11, act: () => applySessionPreset(pid) });
       });
-      rr(36, 280, 748, 66, 16);
+      rr(36, 258, 748, 56, 15);
       g.fillStyle = st === 'completed' ? 'rgba(130,175,255,0.16)' : 'rgba(255,255,255,0.05)';
       g.fill();
       g.lineWidth = 1.8;
       g.strokeStyle = st === 'completed' ? 'rgba(195,220,255,0.52)' : 'rgba(180,200,255,0.20)';
       g.stroke();
       if (st === 'idle') {
-        text('Sin límite', W / 2, 304, '700 26px system-ui, sans-serif', '#eef4ff', 'center');
-        text('Temporizador suave · cierre armónico y atenuación gradual', W / 2, 330, '500 14px system-ui, sans-serif', 'rgba(200,215,255,0.65)', 'center');
+        text('Sin límite', W / 2, 278, '700 23px system-ui, sans-serif', '#eef4ff', 'center');
+        text('Temporizador suave · cierre armónico y atenuación gradual', W / 2, 300, '500 13px system-ui, sans-serif', 'rgba(200,215,255,0.65)', 'center');
       } else if (st === 'running' || st === 'fading') {
-        text(sessionTimer.formatted, W / 2, 300, '700 30px system-ui, sans-serif', '#ffffff', 'center');
+        text(sessionTimer.formatted, W / 2, 275, '700 26px system-ui, sans-serif', '#ffffff', 'center');
         const sub = st === 'fading' ? 'Atenuando suavemente…' : ('En curso · ' + sessionTimer.minutes + ' min · cierre armónico al llegar a 00:00');
-        text(sub, W / 2, 323, '500 13px system-ui, sans-serif', 'rgba(205,222,255,0.72)', 'center');
+        text(sub, W / 2, 295, '500 12px system-ui, sans-serif', 'rgba(205,222,255,0.72)', 'center');
         const frac = sessionTimer.durationSec > 0 ? clamp(1 - sessionTimer.remainingSec / sessionTimer.durationSec, 0, 1) : 0;
-        rr(64, 336, 692, 5, 2.5); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
-        rr(64, 336, Math.max(8, 692 * frac), 5, 2.5); g.fillStyle = 'rgba(190,215,255,0.85)'; g.fill();
+        rr(64, 305, 692, 4, 2); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
+        rr(64, 305, Math.max(8, 692 * frac), 4, 2); g.fillStyle = 'rgba(190,215,255,0.85)'; g.fill();
       } else {
-        text('Sesión completada', W / 2, 304, '700 26px system-ui, sans-serif', '#ffffff', 'center');
-        text('Cierre armónico finalizado · respira sin prisa', W / 2, 330, '500 14px system-ui, sans-serif', 'rgba(205,222,255,0.74)', 'center');
+        text('Sesión completada', W / 2, 278, '700 23px system-ui, sans-serif', '#ffffff', 'center');
+        text('Cierre armónico finalizado · respira sin prisa', W / 2, 300, '500 13px system-ui, sans-serif', 'rgba(205,222,255,0.74)', 'center');
       }
       const durs = [
         { m: 0, label: 'Off', x: 36, w: 142 },
@@ -4585,22 +4629,33 @@ const vrMenu = (() => {
       ];
       for (const d of durs) {
         const sel = d.m === 0 ? (st === 'idle') : (st !== 'idle' && sessionTimer.minutes === d.m);
-        button(d.x, 356, d.w, 46, d.label, { sel, small: true, fs: 18, act: () => setSessionTimer(d.m) });
+        button(d.x, 322, d.w, 42, d.label, { sel, small: true, fs: 17, act: () => setSessionTimer(d.m) });
       }
       if (st === 'completed') {
-        button(36, 412, 368, 44, 'Continuar', { sel: true, small: true, fs: 18, act: () => sessionTimer.dismissCompletion() });
-        button(416, 412, 368, 44, 'Reiniciar (' + sessionTimer.lastMinutes + ' min)', { small: true, fs: 18, act: () => sessionTimer.restart() });
+        button(36, 372, 368, 42, 'Continuar', { sel: true, small: true, fs: 17, act: () => sessionTimer.dismissCompletion() });
+        button(416, 372, 368, 42, 'Reiniciar (' + sessionTimer.lastMinutes + ' min)', { small: true, fs: 17, act: () => sessionTimer.restart() });
       } else if (st === 'running' || st === 'fading') {
-        button(36, 412, 368, 44, 'Reiniciar', { small: true, fs: 18, act: () => sessionTimer.restart() });
-        button(416, 412, 368, 44, 'Cancelar temporizador', { small: true, fs: 18, act: () => sessionTimer.cancel() });
+        button(36, 372, 368, 42, 'Reiniciar', { small: true, fs: 17, act: () => sessionTimer.restart() });
+        button(416, 372, 368, 42, 'Cancelar temporizador', { small: true, fs: 17, act: () => sessionTimer.cancel() });
       } else {
-        button(36, 412, 368, 44, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 17, act: () => choosePaisaje(!prefs.paisajeCosmico) });
-        button(416, 412, 368, 44, (prefs.sound ? '✓ ' : '') + 'Sonido', { sel: prefs.sound, small: true, fs: 17, act: () => chooseSound(!prefs.sound) });
+        button(36, 372, 368, 42, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 16, act: () => choosePaisaje(!prefs.paisajeCosmico) });
+        button(416, 372, 368, 42, (prefs.sound ? '✓ ' : '') + 'Sonido', { sel: prefs.sound, small: true, fs: 16, act: () => chooseSound(!prefs.sound) });
       }
-      text('PRESENCIA DEL CUERPO DE LUZ', 38, 474, '600 14px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
+      text('PRESENCIA DEL CUERPO DE LUZ', 38, 425, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
       const pres = [{ id: 'plena', x: 36, w: 242 }, { id: 'sutil', x: 289, w: 242 }, { id: 'entorno', x: 542, w: 242 }];
-      for (const pm of pres) button(pm.x, 488, pm.w, 48, BODY_PRESENCE_MODES[pm.id].label, { sel: bodyPresence.mode === pm.id, small: true, fs: 17, act: () => setBodyPresence(pm.id) });
-      text('Últimos 14 s: atenuación suave, cuenco armónico y pulso háptico VR.', W / 2, 558, '500 13px system-ui, sans-serif', 'rgba(195,212,248,0.58)', 'center');
+      for (const pm of pres) button(pm.x, 434, pm.w, 42, BODY_PRESENCE_MODES[pm.id].label, { sel: bodyPresence.mode === pm.id, small: true, fs: 16, act: () => setBodyPresence(pm.id) });
+      text('CALIBRACIÓN VR · BRILLO Y VOLUMEN', 38, 487, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
+      const brPct = Math.round(prefs.brightness * 100);
+      const brDefault = Math.abs(prefs.brightness - 1) < 0.005;
+      button(36, 496, 58, 50, '−', { fs: 28, disabled: prefs.brightness <= BRIGHTNESS_MIN + 0.001, act: () => nudgeBrightness(-BRIGHTNESS_STEP) });
+      button(100, 496, 240, 50, 'Brillo · ' + brPct + '%', { sel: !brDefault, fs: 16, sub: brDefault ? 'Normal · toca − / +' : 'Toca para volver al 100%', subFs: 11, act: () => setBrightness(1) });
+      button(346, 496, 58, 50, '+', { fs: 28, disabled: prefs.brightness >= BRIGHTNESS_MAX - 0.001, act: () => nudgeBrightness(BRIGHTNESS_STEP) });
+      const volMuted = !prefs.sound || prefs.volume <= 0.001;
+      const volPct = Math.round(prefs.volume * 100);
+      button(416, 496, 58, 50, '−', { fs: 28, disabled: volMuted, act: () => nudgeVolume(-VOLUME_STEP) });
+      button(480, 496, 240, 50, volMuted ? 'Volumen · Silencio' : ('Volumen · ' + volPct + '%'), { sel: !volMuted, fs: 16, sub: volMuted ? 'Toca para activar sonido' : 'Toca para silenciar', subFs: 11, act: () => { if (!prefs.sound && prefs.volume <= 0.001) setVolume(0.2); else if (prefs.sound && prefs.volume <= 0.001) setVolume(0.2); else chooseSound(!prefs.sound); } });
+      button(726, 496, 58, 50, '+', { fs: 28, disabled: prefs.sound && prefs.volume >= VOLUME_MAX - 0.001, act: () => nudgeVolume(VOLUME_STEP) });
+      text('Últimos 14 s: atenuación suave y cuenco · Brillo y volumen guardados.', W / 2, 562, '500 12px system-ui, sans-serif', 'rgba(195,212,248,0.58)', 'center');
     } else {
       text('ESTILO DE ENERGÍA', 38, 210, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       STATES.forEach((st, k) => {
@@ -5081,8 +5136,8 @@ const ui = (() => {
     el.addEventListener('input', go); el.addEventListener('change', go);
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
   };
-  slide(br, 'brightness'); slide(pu, 'pulse'); slide(es, 'space'); slide(de, 'density');
-  slide(vo, 'volume', () => audio.applyPrefs());
+  slide(br, 'brightness', () => vrMenu.dirty()); slide(pu, 'pulse'); slide(es, 'space'); slide(de, 'density');
+  slide(vo, 'volume', () => { audio.applyPrefs(); vrMenu.dirty(); });
   document.getElementById('opt-sound').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-sound]'); if (!b) return;
     chooseSound(b.getAttribute('data-sound') !== 'off');
@@ -5147,4 +5202,4 @@ checkXR();
   if (initialTimerMin > 0) setSessionTimer(initialTimerMin);
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { SESSION_PRESETS, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { setBrightness, nudgeBrightness, setVolume, nudgeVolume, SESSION_PRESETS, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
