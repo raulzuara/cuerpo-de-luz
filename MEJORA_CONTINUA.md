@@ -309,4 +309,41 @@ Implementar la hipótesis #1 de la Ronda 7: **control de Presencia del cuerpo de
 1. **Calibración rápida en VR de brillo y volumen (+ / −)** para Quest 2 vs Quest 3 sin pasar al panel 2D.
 2. **Presets de sesión en 1 toque** («Dormir 15 min» = Horizonte nocturno + Solo entorno + 4-7-8 + temporizador 15; «Coherencia 5 min»; «Pausa 10 min»).
 3. **Presencia automática ligada al temporizador**: bajar suavemente a «Sutil» en los últimos minutos y a «Solo entorno» al cierre armónico.
+---
 
+## Ronda 9 · 2026-12-22 20:18 CET
+
+### Decisión tomada
+Implementar **Presets de sesión en 1 toque («Sesiones rápidas»)** en el menú VR (pestaña *Sesión*), el panel 2D (`#panel`) y por URL (`?preset=...`), permitiendo lanzar las 4 prácticas clave de Raúl en un solo gesto sin alterar el arranque por defecto ni romper ninguna vista ni control existente.
+
+### Cambios realizados
+- **Presets definidos (`SESSION_PRESETS` en `main.js`)**:
+  1. `espacio-10` (*Espacio · 10 min*): `espacio-profundo` + presencia `entorno` (Solo entorno) + sonido cósmico ON + temporizador `10` min.
+  2. `coherencia-5` (*Coherencia · 5 min*): `respiracion-estelar` + ritmo `5-5` + presencia `sutil` (35 %) + sonido cósmico ON + temporizador `5` min.
+  3. `dormir-15` (*Dormir · 15 min*): `horizonte-nocturno` + ritmo `4-7-8` + presencia `entorno` + sonido cósmico ON + temporizador `15` min.
+  4. `pausa-5` (*Playa · 5 min*): `playa-16k` + presencia `entorno` + sonido cósmico OFF (contemplación natural pura, manteniendo el cuenco de cierre si el sonido general está activo) + temporizador `5` min.
+- **Lógica de estado y URL (`main.js`)**:
+  - `applySessionPreset(id, opts)` coordina escena, ritmo respiratorio (cuando aplica), presencia del cuerpo de luz, paisaje sonoro cósmico y temporizador de forma atómica.
+  - Desmarca automáticamente `activePreset = null` si el usuario cambia manualmente de escena, presencia, ritmo/paisaje incompatible o apaga/cancela el temporizador, para que la UI nunca mienta.
+  - Soporte seguro de `?preset=espacio-10|coherencia-5|dormir-15|pausa-5` en la URL sin errores de autoplay y sin sobrescribir `localStorage`; aplica `snap` inmediato de presencia para evitar destellos al arrancar en modo `entorno`.
+  - Compatible con modo Guiada sin interrumpir `guided` ni alterar el modo de meditación activo.
+- **Menú VR (`vrMenu`, lienzo 820×580)**:
+  - Añadido soporte de subtítulo opcional (`o.sub`) en `button()` para mostrar título + resumen de cada preset con buena legibilidad en Quest.
+  - Reorganizada la pestaña *Sesión* con una fila superior de 4 botones ergonómicos de sesiones rápidas (`y=206..268`), tarjeta de temporizador (`y=280..346`), duraciones (`y=356..402`), acciones/sonido (`y=412..456`) y presencia (`y=488..536`), logrando **0 solapes** y todos los botones dentro de 820×580.
+- **Panel 2D (`index.html`, `main.js`) y hooks**:
+  - Añadida sección `#sec-presets` (`#opt-presets`, `#v-preset`) en la parte superior de `#panel`, sincronizada bidireccionalmente con `vrMenu` vía `aria-pressed`.
+  - Expuestos `SESSION_PRESETS`, `applySessionPreset` y getter `activePreset` en `window.__cuerpoLuz`.
+
+### Verificación
+- `node --check main.js && node --check realismo.js`: exit 0.
+- **Playwright-core + Google Chrome headless (WebGL SwiftShader)** contra servidor HTTP local en puerto efímero (cerrado al terminar): **0 pageerror, 0 console.error, gl.getError() = 0**.
+- **Arranque por defecto**: `activePreset: null`, `scene: negro`, `presencia: plena` (`factor: 1`), `timerPhase: idle`.
+- **URL `?preset=dormir-15`**: `activePreset: dormir-15`, `scene: horizonte-nocturno`, `presencia: entorno` (`factor: 0`, `hidden: true`), `respRitmo: 4-7-8`, `paisajeCosmico: true`, `timer: 15 min running`, 0 errores.
+- **Panel 2D**: `#gear` abre `#panel.open`; clics en los 4 presets verificados uno a uno con `aria-pressed="true"`; cambio manual de escena, presencia o apagado de temporizador limpia `activePreset` a `null`.
+- **Menú VR (`?menu3d=1`)**: `vrMenu.toggle()` abre/cierra limpio; **0 solapes** y 0 botones fuera de 820×580 en las 14 configuraciones probadas (Personalizada: espacio 25, espacio-resp 29, energía 20, paisajes 23, sesión idle/running/completed 21; Guiada: guía idle 11/run 14, espacio 29, paisajes 23, sesión idle/running/completed 21). `vrMenu.press()` en los 4 presets OK; en modo Guiada mantiene `guided.state === 'run'`; en modo `entorno` el orbe inferior izquierdo sigue visible (`orbA: 0.226`) y reabre el menú.
+- **Barrido de regresión**: `negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `playa-16k`, `orilla-real`, `cosmos-real`, `paisaje:lakeside` → `gl.getError() = 0`, 0 errores; `espacio-profundo` intacto (**4100 estrellas**, `T.dust = 0.0`) y `respiracion-estelar` con distancia mínima de estrellas `4.621 m >= 4.6 m`.
+
+### Hipótesis de mayor valor para la Ronda 10
+1. **Calibración rápida en VR de brillo y volumen (+ / −)** en la pestaña *Sesión* o *Energía* para ajustar al instante Quest 2 vs Quest 3 sin salir al panel 2D.
+2. **Transición automática de presencia al final del temporizador**: opción suave para bajar de *Plena* a *Sutil* en los últimos 2 minutos y a *Solo entorno* en el cierre armónico, profundizando la disolución final.
+3. **Preset personalizable «Mi favorito» guardado en `localStorage`**: botón de 1 toque para memorizar la combinación actual de escena, ritmo, sonido, presencia y duración del usuario.

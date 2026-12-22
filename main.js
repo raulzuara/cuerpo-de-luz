@@ -105,8 +105,29 @@ const initialTimerMin = (() => {
   const n = parseInt(tp, 10);
   return SESSION_TIMER_MINS.includes(n) ? n : 0;
 })();
+const SESSION_PRESETS = {
+  'espacio-10': { id: 'espacio-10', label: 'Espacio · 10 min', vrTitle: "Espacio · 10'", vrSub: 'Profundo · Entorno', scene: 'espacio-profundo', presencia: 'entorno', paisajeCosmico: true, timer: 10 },
+  'coherencia-5': { id: 'coherencia-5', label: 'Coherencia · 5 min', vrTitle: "Coherencia · 5'", vrSub: 'Resp. 5-5 · Sutil', scene: 'respiracion-estelar', respRitmo: '5-5', presencia: 'sutil', paisajeCosmico: true, timer: 5 },
+  'dormir-15': { id: 'dormir-15', label: 'Dormir · 15 min', vrTitle: "Dormir · 15'", vrSub: 'Horizonte · 4-7-8', scene: 'horizonte-nocturno', respRitmo: '4-7-8', presencia: 'entorno', paisajeCosmico: true, timer: 15 },
+  'pausa-5': { id: 'pausa-5', label: 'Playa · 5 min', vrTitle: "Playa · 5'", vrSub: '16K · Solo entorno', scene: 'playa-16k', presencia: 'entorno', paisajeCosmico: false, timer: 5 },
+};
+const SESSION_PRESET_IDS = ['espacio-10', 'coherencia-5', 'dormir-15', 'pausa-5'];
+const initialPresetId = (() => {
+  const pp = (params.get('preset') || '').trim().toLowerCase();
+  return SESSION_PRESET_IDS.includes(pp) ? pp : null;
+})();
+let activePreset = null;
+let _applyingPreset = false;
+let _skipSavePrefs = false;
+let syncPresetsUI = null;
+function clearActivePreset() {
+  if (_applyingPreset || activePreset === null) return;
+  activePreset = null;
+  if (typeof syncPresetsUI === 'function') syncPresetsUI();
+  if (typeof vrMenu !== 'undefined' && vrMenu && vrMenu.dirty) vrMenu.dirty();
+}
 if (prefs.mode !== 'auto') prefs.mode = String(Math.max(0, Math.min(3, parseInt(prefs.mode, 10) || 0)));
-function savePrefs() { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch (e) {} }
+function savePrefs() { if (_skipSavePrefs) return; try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch (e) {} }
 function motion() { return SPEED[prefs.speed] || 0.4; }
 function mt(t) { return t * motion(); }
 
@@ -3394,7 +3415,7 @@ const bodyPresence = (() => {
   const st = { mode: prefs.presencia, target: BODY_PRESENCE_MODES[prefs.presencia].factor, factor: BODY_PRESENCE_MODES[prefs.presencia].factor, hidden: false };
   const saved = [];
   function uni(m) { const u = m && m.uniforms; return u ? (u.uAlpha || u.uOp || null) : null; }
-  function set(mode) { if (!BODY_PRESENCE_IDS.includes(mode)) mode = 'plena'; st.mode = mode; st.target = BODY_PRESENCE_MODES[mode].factor; prefs.presencia = mode; savePrefs(); }
+  function set(mode, snap) { if (!BODY_PRESENCE_IDS.includes(mode)) mode = 'plena'; st.mode = mode; st.target = BODY_PRESENCE_MODES[mode].factor; if (snap) { st.factor = st.target; st.hidden = st.factor < 0.004; } prefs.presencia = mode; savePrefs(); }
   function apply(dt) {
     const d = st.target - st.factor;
     st.factor = Math.abs(d) < 0.0005 ? st.target : st.factor + d * (1 - Math.exp(-3.2 * (dt > 0 && dt < 1 ? dt : 0.016)));
@@ -3416,7 +3437,7 @@ const bodyPresence = (() => {
   }
   return { st, set, apply, restore, get mode() { return st.mode; }, get factor() { return st.factor; }, get hidden() { return st.hidden; } };
 })();
-function setBodyPresence(mode) { bodyPresence.set(mode); if (typeof vrMenu !== "undefined") vrMenu.dirty(); if (typeof syncPresenceUI === 'function') syncPresenceUI(); }
+function setBodyPresence(mode, snap) { bodyPresence.set(mode, snap); clearActivePreset(); if (typeof vrMenu !== "undefined") vrMenu.dirty(); if (typeof syncPresenceUI === 'function') syncPresenceUI(); }
 let syncPresenceUI = null;
 
 function frame() {
@@ -4063,6 +4084,7 @@ const sessionTimer = (() => {
     bellTriggered = false;
     hapticTriggered = false;
     lastShownSec = -1;
+    clearActivePreset();
     audio.applyPrefs();
     notify();
   }
@@ -4109,6 +4131,7 @@ const sessionTimer = (() => {
     veilDismissed = true;
     targetDim = 0;
     lastShownSec = -1;
+    clearActivePreset();
     audio.applyPrefs();
     notify();
   }
@@ -4198,13 +4221,42 @@ const sessionTimer = (() => {
   };
 })();
 function setSessionTimer(mins, opts) { sessionTimer.start(mins, opts); }
+function applySessionPreset(id, opts) {
+  const key = String(id || '').trim().toLowerCase();
+  const p = SESSION_PRESETS[key];
+  if (!p) return false;
+  const fromUrl = !!(opts && opts.fromUrl);
+  _applyingPreset = true;
+  if (fromUrl) _skipSavePrefs = true;
+  try {
+    activePreset = p.id;
+    if (p.respRitmo) chooseRespRitmo(p.respRitmo);
+    chooseScene(p.scene);
+    setBodyPresence(p.presencia, fromUrl);
+    if (fromUrl) {
+      prefs.paisajeCosmico = !!p.paisajeCosmico;
+      if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true;
+      audio.applyPrefs();
+    } else {
+      choosePaisaje(!!p.paisajeCosmico);
+    }
+    setSessionTimer(p.timer > 0 ? p.timer : 0);
+  } finally {
+    _applyingPreset = false;
+    _skipSavePrefs = false;
+  }
+  if (typeof ui !== 'undefined' && ui && ui.sync) ui.sync();
+  if (typeof syncPresetsUI === 'function') syncPresetsUI();
+  if (typeof vrMenu !== 'undefined' && vrMenu && vrMenu.dirty) vrMenu.dirty();
+  return true;
+}
 
 
 /* ------------------------------------------------- elecciones (menú VR y 2D) */
 function chooseMode(mode) { ui.applyMode(String(mode)); }
-function chooseScene(id) { if (!SCENES.includes(id)) return; if (typeof sessionTimer !== 'undefined' && sessionTimer.phase === 'completed') sessionTimer.dismissCompletion(); prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (isOri(id)) { ori.reset(); prefs.oriLast = id; } if (isCos(id)) prefs.cosLast = id; savePrefs(); ui.sync(); vrMenu.dirty(); audio.applyPrefs(); }
+function chooseScene(id) { if (!SCENES.includes(id)) return; clearActivePreset(); if (typeof sessionTimer !== 'undefined' && sessionTimer.phase === 'completed') sessionTimer.dismissCompletion(); prefs.scene = id; if (id === 'abierto') abierto.reset(); if (id === 'atravesar' && typeof atr !== 'undefined' && atr.reset) atr.reset(); if (isOri(id)) { ori.reset(); prefs.oriLast = id; } if (isCos(id)) prefs.cosLast = id; savePrefs(); ui.sync(); vrMenu.dirty(); audio.applyPrefs(); }
 function chooseSound(on) { prefs.sound = !!on; unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
-function choosePaisaje(on) { prefs.paisajeCosmico = !!on; if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true; unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
+function choosePaisaje(on) { prefs.paisajeCosmico = !!on; if (prefs.paisajeCosmico && !prefs.sound) prefs.sound = true; if (activePreset && SESSION_PRESETS[activePreset] && !!SESSION_PRESETS[activePreset].paisajeCosmico !== prefs.paisajeCosmico) clearActivePreset(); unlockAudio(); audio.applyPrefs(); savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseRespRitmo(id) {
   if (!RESP_RHYTHM_IDS.includes(id)) return;
   const prev = prefs.respRitmo;
@@ -4221,6 +4273,7 @@ function chooseRespRitmo(id) {
     respState.stage = ev.stage;
     respState._prevStage = ev.stage;
   }
+  if (activePreset && SESSION_PRESETS[activePreset] && SESSION_PRESETS[activePreset].respRitmo && SESSION_PRESETS[activePreset].respRitmo !== id) clearActivePreset();
   savePrefs(); ui.sync(); vrMenu.dirty();
 }
 function chooseRespHaptica(on) {
@@ -4314,7 +4367,12 @@ const vrMenu = (() => {
     g.lineWidth = o.sel ? 3 : 2; g.strokeStyle = o.sel ? 'rgba(210,225,255,0.9)' : hv ? 'rgba(255,255,255,0.7)' : 'rgba(180,200,255,0.25)';
     if (o.disabled) g.setLineDash([8, 8]); g.stroke(); g.setLineDash([]);
     const tx = o.icon ? x + w / 2 + 22 : x + w / 2;
-    text(label, tx, y + h / 2 + 1, (o.fs ? '600 ' + o.fs + 'px' : o.small ? '500 23px' : '600 28px') + ' system-ui, -apple-system, sans-serif', o.disabled ? 'rgba(230,238,255,0.4)' : '#eef3ff', 'center');
+    if (o.sub) {
+      text(label, tx, y + h * 0.36, (o.fs ? '600 ' + o.fs + 'px' : '600 16px') + ' system-ui, -apple-system, sans-serif', o.disabled ? 'rgba(230,238,255,0.4)' : '#eef3ff', 'center');
+      text(o.sub, tx, y + h * 0.72, '500 ' + (o.subFs || 12) + 'px system-ui, -apple-system, sans-serif', o.sel ? 'rgba(235,245,255,0.88)' : 'rgba(195,212,248,0.68)', 'center');
+    } else {
+      text(label, tx, y + h / 2 + 1, (o.fs ? '600 ' + o.fs + 'px' : o.small ? '500 23px' : '600 28px') + ' system-ui, -apple-system, sans-serif', o.disabled ? 'rgba(230,238,255,0.4)' : '#eef3ff', 'center');
+    }
     if (o.icon) icon(o.icon, x + 54, y + h / 2);
     return i;
   }
@@ -4491,26 +4549,32 @@ const vrMenu = (() => {
       button(603, 502, 181, 60, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
     } else if (tab === 'sesion') {
       const st = sessionTimer.phase;
-      text('TEMPORIZADOR SUAVE DE SESIÓN', 38, 208, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
-      rr(36, 224, 748, 96, 20);
+      text('SESIONES RÁPIDAS · 1 TOQUE', 38, 194, '600 14px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
+      SESSION_PRESET_IDS.forEach((pid, k) => {
+        const pr = SESSION_PRESETS[pid];
+        const sel = activePreset === pid;
+        const x = 36 + k * 189;
+        button(x, 206, 181, 62, (sel ? '✓ ' : '') + pr.vrTitle, { sel, fs: 16, sub: pr.vrSub, subFs: 12, act: () => applySessionPreset(pid) });
+      });
+      rr(36, 280, 748, 66, 16);
       g.fillStyle = st === 'completed' ? 'rgba(130,175,255,0.16)' : 'rgba(255,255,255,0.05)';
       g.fill();
       g.lineWidth = 1.8;
       g.strokeStyle = st === 'completed' ? 'rgba(195,220,255,0.52)' : 'rgba(180,200,255,0.20)';
       g.stroke();
       if (st === 'idle') {
-        text('Sin límite', W / 2, 266, '700 34px system-ui, sans-serif', '#eef4ff', 'center');
-        text('Elige una duración · cierre armónico y atenuación gradual', W / 2, 298, '500 16px system-ui, sans-serif', 'rgba(200,215,255,0.65)', 'center');
+        text('Sin límite', W / 2, 304, '700 26px system-ui, sans-serif', '#eef4ff', 'center');
+        text('Temporizador suave · cierre armónico y atenuación gradual', W / 2, 330, '500 14px system-ui, sans-serif', 'rgba(200,215,255,0.65)', 'center');
       } else if (st === 'running' || st === 'fading') {
-        text(sessionTimer.formatted, W / 2, 266, '700 42px system-ui, sans-serif', '#ffffff', 'center');
+        text(sessionTimer.formatted, W / 2, 300, '700 30px system-ui, sans-serif', '#ffffff', 'center');
         const sub = st === 'fading' ? 'Atenuando suavemente…' : ('En curso · ' + sessionTimer.minutes + ' min · cierre armónico al llegar a 00:00');
-        text(sub, W / 2, 294, '500 15px system-ui, sans-serif', 'rgba(205,222,255,0.72)', 'center');
+        text(sub, W / 2, 323, '500 13px system-ui, sans-serif', 'rgba(205,222,255,0.72)', 'center');
         const frac = sessionTimer.durationSec > 0 ? clamp(1 - sessionTimer.remainingSec / sessionTimer.durationSec, 0, 1) : 0;
-        rr(64, 306, 692, 6, 3); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
-        rr(64, 306, Math.max(8, 692 * frac), 6, 3); g.fillStyle = 'rgba(190,215,255,0.85)'; g.fill();
+        rr(64, 336, 692, 5, 2.5); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
+        rr(64, 336, Math.max(8, 692 * frac), 5, 2.5); g.fillStyle = 'rgba(190,215,255,0.85)'; g.fill();
       } else {
-        text('Sesión completada', W / 2, 266, '700 34px system-ui, sans-serif', '#ffffff', 'center');
-        text('Cierre armónico finalizado · respira sin prisa', W / 2, 298, '500 16px system-ui, sans-serif', 'rgba(205,222,255,0.74)', 'center');
+        text('Sesión completada', W / 2, 304, '700 26px system-ui, sans-serif', '#ffffff', 'center');
+        text('Cierre armónico finalizado · respira sin prisa', W / 2, 330, '500 14px system-ui, sans-serif', 'rgba(205,222,255,0.74)', 'center');
       }
       const durs = [
         { m: 0, label: 'Off', x: 36, w: 142 },
@@ -4521,22 +4585,22 @@ const vrMenu = (() => {
       ];
       for (const d of durs) {
         const sel = d.m === 0 ? (st === 'idle') : (st !== 'idle' && sessionTimer.minutes === d.m);
-        button(d.x, 334, d.w, 56, d.label, { sel, small: true, fs: 19, act: () => setSessionTimer(d.m) });
+        button(d.x, 356, d.w, 46, d.label, { sel, small: true, fs: 18, act: () => setSessionTimer(d.m) });
       }
       if (st === 'completed') {
-        button(36, 402, 368, 50, 'Continuar', { sel: true, small: true, fs: 19, act: () => sessionTimer.dismissCompletion() });
-        button(416, 402, 368, 50, 'Reiniciar (' + sessionTimer.lastMinutes + ' min)', { small: true, fs: 19, act: () => sessionTimer.restart() });
+        button(36, 412, 368, 44, 'Continuar', { sel: true, small: true, fs: 18, act: () => sessionTimer.dismissCompletion() });
+        button(416, 412, 368, 44, 'Reiniciar (' + sessionTimer.lastMinutes + ' min)', { small: true, fs: 18, act: () => sessionTimer.restart() });
       } else if (st === 'running' || st === 'fading') {
-        button(36, 402, 368, 50, 'Reiniciar', { small: true, fs: 19, act: () => sessionTimer.restart() });
-        button(416, 402, 368, 50, 'Cancelar temporizador', { small: true, fs: 19, act: () => sessionTimer.cancel() });
+        button(36, 412, 368, 44, 'Reiniciar', { small: true, fs: 18, act: () => sessionTimer.restart() });
+        button(416, 412, 368, 44, 'Cancelar temporizador', { small: true, fs: 18, act: () => sessionTimer.cancel() });
       } else {
-        button(36, 402, 368, 50, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 18, act: () => choosePaisaje(!prefs.paisajeCosmico) });
-        button(416, 402, 368, 50, (prefs.sound ? '✓ ' : '') + 'Sonido', { sel: prefs.sound, small: true, fs: 18, act: () => chooseSound(!prefs.sound) });
+        button(36, 412, 368, 44, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 17, act: () => choosePaisaje(!prefs.paisajeCosmico) });
+        button(416, 412, 368, 44, (prefs.sound ? '✓ ' : '') + 'Sonido', { sel: prefs.sound, small: true, fs: 17, act: () => chooseSound(!prefs.sound) });
       }
-      text('PRESENCIA DEL CUERPO DE LUZ', 38, 474, '600 15px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
+      text('PRESENCIA DEL CUERPO DE LUZ', 38, 474, '600 14px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
       const pres = [{ id: 'plena', x: 36, w: 242 }, { id: 'sutil', x: 289, w: 242 }, { id: 'entorno', x: 542, w: 242 }];
-      for (const pm of pres) button(pm.x, 486, pm.w, 52, BODY_PRESENCE_MODES[pm.id].label, { sel: bodyPresence.mode === pm.id, small: true, fs: 18, act: () => setBodyPresence(pm.id) });
-      text('Últimos 14 s: atenuación suave, cuenco armónico y pulso háptico VR.', W / 2, 561, '500 13px system-ui, sans-serif', 'rgba(195,212,248,0.58)', 'center');
+      for (const pm of pres) button(pm.x, 488, pm.w, 48, BODY_PRESENCE_MODES[pm.id].label, { sel: bodyPresence.mode === pm.id, small: true, fs: 17, act: () => setBodyPresence(pm.id) });
+      text('Últimos 14 s: atenuación suave, cuenco armónico y pulso háptico VR.', W / 2, 558, '500 13px system-ui, sans-serif', 'rgba(195,212,248,0.58)', 'center');
     } else {
       text('ESTILO DE ENERGÍA', 38, 210, '600 18px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
       STATES.forEach((st, k) => {
@@ -5028,6 +5092,17 @@ const ui = (() => {
     const b = e.target.closest('button[data-paisaje]'); if (!b) return;
     choosePaisaje(b.getAttribute('data-paisaje') === 'on');
   });
+  const optPresets = $('opt-presets');
+  syncPresetsUI = () => {
+    if (optPresets) setPressed(optPresets, 'data-preset', activePreset || '');
+    const vpr = $('v-preset');
+    if (vpr) vpr.textContent = activePreset && SESSION_PRESETS[activePreset] ? SESSION_PRESETS[activePreset].vrSub : '';
+  };
+  if (optPresets) optPresets.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-preset]'); if (!b) return;
+    applySessionPreset(b.getAttribute('data-preset'));
+  });
+  syncPresetsUI();
   const optPres = $('opt-presencia');
   syncPresenceUI = () => { if (optPres) setPressed(optPres, 'data-presencia', bodyPresence.mode); const vp = $('v-presencia'); if (vp) vp.textContent = BODY_PRESENCE_MODES[bodyPresence.mode].label; };
   if (optPres) optPres.addEventListener('click', (e) => { const b = e.target.closest('button[data-presencia]'); if (!b) return; setBodyPresence(b.getAttribute('data-presencia')); });
@@ -5060,6 +5135,7 @@ const ui = (() => {
 /* -------------------------------------------------------------------- inicio */
 checkXR();
 {
+  if (initialPresetId) applySessionPreset(initialPresetId, { fromUrl: true });
   const t0 = clock.elapsedTime;
   stepEnv(0, t0, true);
   for (let i = 0; i < 180; i++) update(1 / 60, t0 + i / 60);
@@ -5071,4 +5147,4 @@ checkXR();
   if (initialTimerMin > 0) setSessionTimer(initialTimerMin);
 }
 renderer.setAnimationLoop(frame);
-window.__cuerpoLuz = { setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { SESSION_PRESETS, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
