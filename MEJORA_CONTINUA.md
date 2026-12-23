@@ -722,3 +722,15 @@ Petición de Raúl: tres playas tropicales tipo Caribe, mejora de calidad, movim
 ### Siguiente ronda (4)
 - Esperar la opinión de Raúl en las gafas sobre oleaje, brillo y volumen.
 - Caribe real: banco de pago (360Cities) o foto propia.
+
+### Ronda 4 (23-12-2026)
+- **Calidad de imagen**: las tres playas se regeneran desde el HDR 16K original de Poly Haven (antes, el JPG tonemapped), con tonemapping ajustado por canal al color del JPG publicado (medias de color iguales, diferencia media ≈1 nivel) y recuperación de detalle fino. Mismo cubemap 6×4096 y misma orientación.
+- Detalle fino (varianza del laplaciano en las caras): ×3,2–3,9 en Amanecer en la arena, ×2,1–2,3 en Terraza sobre el mar, ×2,4–2,8 en Mirador del océano. Sin halos visibles; cielos sin bandas (en el Mirador, tramado suave en zonas lisas).
+- Compresión elegida para limitar el peso: q74 (Amanecer, Terraza) y q32 + tramado (Mirador). Peso 6 caras + previo: Amanecer 8,0 → 9,1 MB; Terraza 9,2 → 9,9 MB; Mirador 9,2 → 10,8 MB. La resolución no cambia, así que la memoria de textura en el Quest es la misma; solo sube algo la descarga.
+- **Movimiento del agua**: sin cambios; se mantienen el oleaje (amplitud 0,0010) y el brillo (máx. 0,13) suaves de la ronda 3, porque Raúl aún no lo ha visto en las gafas. Máscaras sin cambios.
+- **Sonido**: sin cambios; bucle Web Audio de la ronda 3. Revisado el empalme de los tres bucles: salto en la unión por debajo del paso habitual entre muestras.
+- Verificación: capturas en Chrome headless antes/después (/workspace/vr-cuerpo-luz-work/caps4/: cmp_antes_despues.jpg, zoom2.jpg, desp_*.png) y revisión de las seis caras de cada cubemap (caras_r4.jpg): sin artefactos ni costuras visibles. Copia de la ronda 3 en /workspace/vr-cuerpo-luz-work/backup_r3/.
+- Interrumpida a mitad y terminada a las 23:18.
+### Siguiente ronda (5)
+- Opinión de Raúl en las gafas sobre nitidez, oleaje, brillo y volumen.
+- Si el peso del Mirador molesta en el Quest, probar calidad algo menor manteniendo el detalle.
