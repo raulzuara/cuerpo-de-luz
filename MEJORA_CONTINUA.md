@@ -658,3 +658,35 @@ Implementar la hipótesis #1: **«Nebulosa que respira»**, opción aditiva (apa
 1. **Selector de paleta cromática nocturna en vistas espaciales (Índigo / Esmeralda / Dorado tenue / Noche pura)**: permitir adaptar la temperatura de color de *Aurora cósmica*, *Nebulosa lejana* y *Horizonte nocturno* desde VR (por ejemplo, tonos más cálidos/bajo azul antes de dormir).
 2. **Transición de velocidad automática en *Disolución final***: al entrar en la ventana de disolución del temporizador, frenar suavemente la velocidad cósmica hacia *Quieto* junto con el cuerpo y el sonido para un silencio visual absoluto en el cierre.
 3. **Respiración guiada por voz suave opcional o tono de cuenco al cambio de fase** (inhalar / exhalar) en *Respiración estelar*, *Aurora* y *Nebulosa*, complementando la háptica VR cuando se practica con ojos semiabiertos o sin mandos.
+---
+
+## Ronda 20 · 2026-12-23 01:48 CET
+**Decisión**: Completar el arco de **Disolución final** acoplando la **deriva cósmica a quietud automática** en las 5 vistas espaciales nuevas (`espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `nebulosa-lejana`): al entrar en la ventana de disolución del temporizador (incluyendo *Dormir 15'*), la velocidad del cielo frena suavemente con la misma curva coseno hasta alcanzar **quietud visual absoluta (`0,0×`)** al llegar a `00:00`, sin alterar la preferencia elegida por el usuario ni interrumpir el motor respiratorio.
+
+### Qué se ha cambiado (`main.js`)
+- **Acoplamiento multiplicativo sin saltos de fase (`cosmicDriftDissolveMul`, `updateCosmicDrift`)**:
+  - En cada frame, `cosmicDrift.target = cfg.mult * cosmicDriftDissolveMul()`, manteniendo el suavizado exponencial (`τ = 1,0 s`) y la integración estrictamente monótona (`Δ ≥ 0`). Las estrellas fugaces en *Espacio profundo* y *Horizonte nocturno* cesan de forma natural al acercarse a `0`.
+  - `prefs.cosmicSpeed` permanece intacto: al pulsar *Continuar*, *Reiniciar*, *Cancelar*, desactivar *Disolución final* o elegir manualmente una velocidad tras finalizar, el cielo retoma suavemente la velocidad configurada.
+  - Con *Disolución final* desactivada o con velocidad base *Quieto*, el comportamiento es 100 % idéntico a la Ronda 19.
+- **Feedback en VR y panel 2D**:
+  - En el menú VR (pestaña *Sesión*), el subtítulo durante la disolución en vistas espaciales refleja el cierre unificado (*«cuerpo, sonido y cielo hacia quietud»* / *«sonido corporal y cielo hacia quietud»* en *Solo entorno*).
+  - En el panel 2D (`#v-velocidad`), se muestra en vivo la transición (*«Suave → Quietud XX%»* y *«Suave → Quieto»* al completar).
+- **Telemetría**: añadidos `baseTarget`, `dissolveMul` y `dissolving` a `window.__cuerpoLuz.cosmicSpeedInfo`.
+
+### Verificación (Playwright + Google Chrome headless, SwiftShader WebGL)
+- `node --check main.js && node --check realismo.js`: `SYNTAX_OK`.
+- **0 `pageerror`, 0 `console.error`, `gl.getError() === 0`** en el barrido de las 8 vistas clave (`negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `nebulosa-lejana`, `playa-16k`).
+- **Disolución OFF**: `dissolveMul = 1`, `dissolving = false`, `target = 1`, `speed = 1`.
+- **Disolución ON (5 min, ventana 75 s, *Espacio profundo*)**:
+  - Antes de la ventana (`rem = 149,5 s`): `dissolveMul = 1`, `speed = 1`.
+  - Dentro de la ventana (`rem = 28,95 s`): `dissolveMul = 0,3247`, `speed = 0,3453`, `minDelta = +0,017314` (estrictamente monótona), `#v-velocidad = "Suave → Quietud 68%"`, `prefs.cosmicSpeed` intacto (`'suave'`).
+  - Al completar (`phase = completed`): `dissolveMul = 0`, `target = 0`, `speed = 0`, `driftDeltaWhenFrozen = 0` exacto, `#v-velocidad = "Suave → Quieto"`.
+  - Al reiniciar: `dissolveMul = 1`, `speed → 1,0` con `prefs.cosmicSpeed` intacto.
+- **Preset *Dormir 15'*** (`rem = 82 s`, `entorno`): `dissolveMul = 0,4304`, `speed = 0,4395`.
+- ***Respiración estelar* al completar**: `driftDelta = 0`, `speed = 0` mientras el ciclo respiratorio continúa vivo (`breath: 0,958 → 0,847 → 0,682 → 0,490`).
+- Menú 2D (`#gear` → `#panel.open = true`) y menú VR (`vrMenu.toggle()`) operativos.
+
+### Hipótesis de mayor valor para futuras iteraciones (tras el cierre de las 10 h)
+1. **Tono nocturno / temperatura cromática** (*Natural / Cálido bajo azul / Noche pura*) en las 5 vistas espaciales para descanso visual antes de dormir en Quest.
+2. **Toque de cuenco ultra-suave opcional** en el cambio de fase (inhalar / exhalar) en *Respiración estelar*, *Aurora* y *Nebulosa*.
+3. **Mapas estelares HDR/KTX2 comprimidos en GPU** (ESO/NASA Deep Star Map) para llevar *Cosmos real* a nitidez de telescopio con mínima VRAM en Quest.

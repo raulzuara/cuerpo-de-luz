@@ -88,15 +88,25 @@ prefs.finalDissolve = prefs.finalDissolve === true;
 { const nrp = params.get('nebulosaResp') || params.get('nebulosa_resp'); if (nrp === '0' || nrp === 'off') prefs.nebulosaResp = false; if (nrp === '1' || nrp === 'on') prefs.nebulosaResp = true; }
 prefs.cosmicSpeed = COSMIC_SPEED_IDS.includes(prefs.cosmicSpeed) ? prefs.cosmicSpeed : 'suave';
 { const vp = (params.get('velocidad') || params.get('vel') || '').trim().toLowerCase(); if (COSMIC_SPEED_IDS.includes(vp)) prefs.cosmicSpeed = vp; }
+function cosmicDriftDissolveMul() {
+  if (typeof finalDissolveMul !== 'function') return 1;
+  const v = finalDissolveMul();
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+}
 const cosmicDrift = {
   time: 0,
   speed: (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).mult,
   target: (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).mult,
+  baseTarget: (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).mult,
+  dissolveMul: 1,
   tau: 1.0,
 };
 function updateCosmicDrift(dt) {
   const cfg = COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave;
-  cosmicDrift.target = cfg.mult;
+  const dMul = cosmicDriftDissolveMul();
+  cosmicDrift.baseTarget = cfg.mult;
+  cosmicDrift.dissolveMul = dMul;
+  cosmicDrift.target = cfg.mult * dMul;
   const stepDt = Math.max(0, Math.min(dt || 0, 0.1));
   const k = 1 - Math.exp(-stepDt / cosmicDrift.tau);
   cosmicDrift.speed += (cosmicDrift.target - cosmicDrift.speed) * k;
@@ -108,6 +118,9 @@ function updateCosmicDrift(dt) {
 const cosmicSpeedInfo = {
   get mode() { return prefs.cosmicSpeed; },
   get label() { return (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).label; },
+  get baseTarget() { return (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).mult; },
+  get dissolveMul() { return cosmicDriftDissolveMul(); },
+  get dissolving() { return cosmicDriftDissolveMul() < 0.999 && (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).mult > 0; },
   get target() { return cosmicDrift.target; },
   get speed() { return cosmicDrift.speed; },
   get driftTime() { return cosmicDrift.time; },
@@ -4858,9 +4871,15 @@ function chooseCosmicSpeed(id, snap) {
   const key = String(id || '').trim().toLowerCase();
   if (!COSMIC_SPEED_IDS.includes(key)) return prefs.cosmicSpeed;
   prefs.cosmicSpeed = key;
-  const target = COSMIC_SPEEDS[key].mult;
-  cosmicDrift.target = target;
-  if (snap) cosmicDrift.speed = target;
+  if (!snap && typeof finalDissolveHold !== 'undefined' && finalDissolveHold && typeof sessionTimer !== 'undefined' && sessionTimer.phase === 'completed') {
+    finalDissolveHold = false;
+  }
+  const base = COSMIC_SPEEDS[key].mult;
+  const dMul = cosmicDriftDissolveMul();
+  cosmicDrift.baseTarget = base;
+  cosmicDrift.dissolveMul = dMul;
+  cosmicDrift.target = base * dMul;
+  if (snap) cosmicDrift.speed = cosmicDrift.target;
   clearActivePreset();
   savePrefs();
   if (typeof ui !== 'undefined' && ui && ui.sync) ui.sync();
@@ -5203,7 +5222,11 @@ const vrMenu = (() => {
       } else if (st === 'running' || st === 'fading') {
         text(sessionTimer.formatted, W / 2, 275, '700 26px system-ui, sans-serif', '#ffffff', 'center');
         const fdi = finalDissolveInfo();
-        const sub = fdi.active ? ('Disolviendo… ' + Math.round(fdi.progress * 100) + '% · ' + (bodyPresence.st.target > 0 ? 'cuerpo, manos y sonido fundiéndose' : 'sonido corporal fundiéndose')) : st === 'fading' ? 'Atenuando suavemente…' : ('En curso · ' + sessionTimer.minutes + ' min · cierre armónico al llegar a 00:00');
+        const driftSlowing = COSMIC_SPEED_SCENES.includes(prefs.scene) && (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).mult > 0;
+        const dissDetail = bodyPresence.st.target > 0
+          ? (driftSlowing ? 'cuerpo, sonido y cielo hacia quietud' : 'cuerpo, manos y sonido fundiéndose')
+          : (driftSlowing ? 'sonido corporal y cielo hacia quietud' : 'sonido corporal fundiéndose');
+        const sub = fdi.active ? ('Disolviendo… ' + Math.round(fdi.progress * 100) + '% · ' + dissDetail) : st === 'fading' ? 'Atenuando suavemente…' : ('En curso · ' + sessionTimer.minutes + ' min · cierre armónico al llegar a 00:00');
         text(sub, W / 2, 295, '500 12px system-ui, sans-serif', 'rgba(205,222,255,0.72)', 'center');
         const frac = sessionTimer.durationSec > 0 ? clamp(1 - sessionTimer.remainingSec / sessionTimer.durationSec, 0, 1) : 0;
         rr(64, 305, 692, 4, 2); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fill();
@@ -5584,7 +5607,7 @@ const ui = (() => {
     showEl('sec-resp', prefs.scene === 'respiracion-estelar' || (prefs.scene === 'aurora-cosmica' && prefs.auroraResp) || (prefs.scene === 'nebulosa-lejana' && prefs.nebulosaResp));
     showEl('sec-velocidad', COSMIC_SPEED_SCENES.includes(prefs.scene));
     { const ov = $('opt-velocidad'); if (ov) setPressed(ov, 'data-velocidad', prefs.cosmicSpeed); }
-    { const vv = $('v-velocidad'); if (vv) vv.textContent = (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).label; }
+    { const vv = $('v-velocidad'); if (vv) vv.textContent = formatCosmicSpeedLabel(); }
     { const orr = $('opt-resp-ritmo'); if (orr) setPressed(orr, 'data-ritmo', prefs.respRitmo); }
     { const orh = $('opt-resp-haptica'); if (orh) setPressed(orh, 'data-haptica', prefs.respHaptica ? 'on' : 'off'); }
     showEl('sec-atrav', prefs.scene === 'atravesar');
@@ -5623,6 +5646,14 @@ const ui = (() => {
     gRev = guided.rev; gSec = Math.floor(guided.t);
   }
   let tShown = '';
+  function formatCosmicSpeedLabel() {
+    const cfg = COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave;
+    if (cfg.mult > 0 && typeof finalDissolveInfo === 'function') {
+      const fi = finalDissolveInfo();
+      if (fi.active) return fi.mul <= 0.001 ? (cfg.label + ' → Quieto') : (cfg.label + ' → Quietud ' + Math.round((1 - fi.mul) * 100) + '%');
+    }
+    return cfg.label;
+  }
   function syncTimerUI() {
     const ot = $('opt-timer');
     if (ot && typeof sessionTimer !== 'undefined') {
@@ -5642,6 +5673,7 @@ const ui = (() => {
     showEl('opt-timer-act', typeof sessionTimer !== 'undefined' && sessionTimer.phase === 'completed');
     { const ofd = $('opt-disolucion'); if (ofd) setPressed(ofd, 'data-disolucion', prefs.finalDissolve ? 'on' : 'off'); }
     { const vfd = $('v-disolucion'); if (vfd) { const fi = finalDissolveInfo(); vfd.textContent = !prefs.finalDissolve ? 'No' : (fi.active ? ('Disolviendo… ' + Math.round(fi.progress * 100) + '%') : 'Activa'); } }
+    { const vv = $('v-velocidad'); if (vv) vv.textContent = formatCosmicSpeedLabel(); }
   }
   function tickGuide() {
     if (guided.rev !== gRev || (gOn && Math.floor(guided.t) !== gSec)) guideBar();
