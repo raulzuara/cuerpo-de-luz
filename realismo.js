@@ -51,6 +51,9 @@ export const PAISAJES_16K = [
   { slug: 'gamrig',               name: 'Mirador de pinos',  cat: 'Montaña', dir: 'assets/paisajes16k/gamrig/',               prev: 'paisajes16k/gamrig/prev.jpg' },
   { slug: 'rooitou_park',         name: 'Pradera esmeralda', cat: 'Pradera', dir: 'assets/paisajes16k/rooitou_park/',         prev: 'paisajes16k/rooitou_park/prev.jpg' },
   { slug: 'chinese_garden',       name: 'Estanque zen',      cat: 'Jardín',  dir: 'assets/paisajes16k/chinese_garden/',       prev: 'paisajes16k/chinese_garden/prev.jpg' },
+  { slug: 'umhlanga_sunrise', name: 'Amanecer en la arena', cat: 'Playa', dir: 'assets/paisajes16k/umhlanga_sunrise/', prev: 'paisajes16k/umhlanga_sunrise/prev.jpg', agua: 'audio/agua/olas.mp3' },
+  { slug: 'illovo_beach_balcony', name: 'Terraza sobre el mar', cat: 'Playa', dir: 'assets/paisajes16k/illovo_beach_balcony/', prev: 'paisajes16k/illovo_beach_balcony/prev.jpg', agua: 'audio/agua/brisa.mp3' },
+  { slug: 'sundowner_overlook', name: 'Mirador del océano', cat: 'Costa', dir: 'assets/paisajes16k/sundowner_overlook/', prev: 'paisajes16k/sundowner_overlook/prev.jpg', agua: 'audio/agua/orilla.mp3' },
 ];
 
 export function initRealismo(ctx) {

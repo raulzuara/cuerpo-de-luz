@@ -690,3 +690,14 @@ Implementar la hipótesis #1: **«Nebulosa que respira»**, opción aditiva (apa
 1. **Tono nocturno / temperatura cromática** (*Natural / Cálido bajo azul / Noche pura*) en las 5 vistas espaciales para descanso visual antes de dormir en Quest.
 2. **Toque de cuenco ultra-suave opcional** en el cambio de fase (inhalar / exhalar) en *Respiración estelar*, *Aurora* y *Nebulosa*.
 3. **Mapas estelares HDR/KTX2 comprimidos en GPU** (ESO/NASA Deep Star Map) para llevar *Cosmos real* a nitidez de telescopio con mínima VRAM en Quest.
+
+## Playas nuevas (23-12-2026, bucle hasta las 02:00)
+Petición de Raúl: tres playas tropicales tipo Caribe, mejora de calidad, movimiento suave del agua y sonido de agua.
+- Búsqueda: Poly Haven, Openhdri, Mixos, 3DTexel y Wikimedia Commons no tienen panorámicas 360 CC0 de playas caribeñas (palmeras + turquesa). Elegidas las tres costas soleadas CC0 más tropicales de Poly Haven que no estaban: umhlanga_sunrise, illovo_beach_balcony, sundowner_overlook (Durban / Sudáfrica). Pendiente: si Raúl quiere Caribe de verdad, hace falta banco de pago (360Cities) o foto propia.
+### Ronda 1
+- Conversión desde el JPG tonemapped 16K de Poly Haven a cubemap 6×4096 (misma orientación verificada contra lakeside, correlación ≥0,977), UnsharpMask suave (r 1,2, 45 %, umbral 3) sin halos, JPEG progresivo q80, prev 2048×1024.
+- Tres sonidos de agua en bucle generados con ElevenLabs (olas, orilla, brisa), reproducidos con fundido y ligados a sonido/volumen globales.
+- Menú VR: rejilla de paisajes compactada (6 filas) para 18 botones.
+### Siguiente ronda (2)
+- Shader de brillo/oleaje lento sobre la zona de mar: máscara del agua por debajo del horizonte en las caras del cubemap + capa esférica aditiva con ruido lento (amplitud muy baja).
+- Revisar volumen real del agua en el Quest y bucle sin corte.

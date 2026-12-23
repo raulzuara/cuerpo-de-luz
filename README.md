@@ -99,6 +99,8 @@ Alias de URL: `orilla-hdri`, `orilla-realista`, `orilla-rayos`, `cosmos`, `cosmo
 
 ### Créditos de imágenes
 
+- Playas nuevas (Paisajes 16K): «Umhlanga Sunrise» (`?fondo=paisaje:umhlanga_sunrise`, Amanecer en la arena), «Illovo Beach Balcony» (`?fondo=paisaje:illovo_beach_balcony`, Terraza sobre el mar) y «Sundowner Overlook» (`?fondo=paisaje:sundowner_overlook`, Mirador del océano), todas de Poly Haven (polyhaven.com), licencia CC0, convertidas a cubemap 6×4096 con realce de nitidez suave.
+- Sonidos de agua (`audio/agua/olas.mp3`, `orilla.mp3`, `brisa.mp3`): generados con ElevenLabs Sound Effects para este proyecto.
 - Cielo de la orilla: HDRI «Secluded Beach», Poly Haven (CC0), convertido a JPG 2k.
 - Arena: «Coast Sand 01», Poly Haven (CC0). Normales del agua: `waternormals.jpg` de los ejemplos de three.js (MIT).
 - Estrellas: NASA/Goddard Space Flight Center Scientific Visualization Studio, *Deep Star Maps 2020* (dominio público).

@@ -4463,7 +4463,18 @@ const audio = (() => {
     },
   };
 })();
-function unlockAudio() { try { audio.arm(); } catch (e) {} }
+function unlockAudio() { try { audio.arm(); } catch (e) {} try { syncAgua(); } catch (e) {} }
+/* Sonido de agua de las playas nuevas: bucle suave con fundido, sigue sonido/volumen globales */
+const aguaAud = new Audio(); aguaAud.loop = true; aguaAud.preload = 'none'; aguaAud.volume = 0;
+let aguaSrc = '', aguaTarget = 0;
+function syncAgua() {
+  const p = (typeof prefs.scene === 'string' && prefs.scene.startsWith('paisaje:')) ? PAISAJES_16K.find((q) => 'paisaje:' + q.slug === prefs.scene) : null;
+  const want = p && p.agua && prefs.sound ? p.agua : '';
+  if (want && want !== aguaSrc) { aguaSrc = want; aguaAud.src = want; aguaAud.volume = 0; }
+  aguaTarget = want ? Math.min(1, 0.25 + (prefs.volume || 0.2) * 1.6) * 0.55 : 0;
+  if (want && aguaAud.paused) aguaAud.play().catch(() => {});
+}
+setInterval(() => { try { syncAgua(); const v = aguaAud.volume, d = aguaTarget - v; aguaAud.volume = Math.max(0, Math.min(1, v + Math.sign(d) * Math.min(Math.abs(d), 0.04))); if (aguaTarget === 0 && aguaAud.volume === 0 && !aguaAud.paused) aguaAud.pause(); } catch (e) {} }, 250);
 window.addEventListener('pointerdown', unlockAudio, { capture: true });
 window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
 window.addEventListener('keydown', unlockAudio, { capture: true });
@@ -5182,14 +5193,14 @@ const vrMenu = (() => {
     } else if (tab === 'paisajes') {
       PAISAJES_16K.forEach((p, k) => {
         const col = k % 3, row = Math.floor(k / 3);
-        const x = 36 + col * 252, y = 186 + row * 61;
+        const x = 36 + col * 252, y = 186 + row * 52;
         const active = prefs.scene === 'paisaje:' + p.slug || (p.slug === 'secluded_beach' && prefs.scene === 'playa-16k');
-        button(x, y, 244, 55, (active ? '✓ ' : '') + p.name, { sel: active, small: true, fs: 15, act: () => chooseScene('paisaje:' + p.slug) });
+        button(x, y, 244, 48, (active ? '✓ ' : '') + p.name, { sel: active, small: true, fs: 15, act: () => chooseScene('paisaje:' + p.slug) });
       });
       const p16St = realismo && realismo.p16;
       const stLabel = (p16St && p16St.activeSlug)
         ? (p16St.hi ? ('Activo: ' + p16St.activeName + ' · 16K listo') : ('Cargando ' + p16St.activeName + ' en 16K…'))
-        : '15 paisajes soleados en 16K reales (foto 360° pura)';
+        : PAISAJES_16K.length + ' paisajes soleados en 16K reales (foto 360° pura)';
       text(stLabel, 38, 534, '600 16px system-ui, sans-serif', 'rgba(220,235,255,0.82)');
       text('Toca cualquiera para entrar · Poly Haven CC0', 38, 558, '500 13px system-ui, sans-serif', 'rgba(180,200,240,0.58)');
       button(603, 502, 181, 60, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
