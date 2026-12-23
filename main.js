@@ -4464,17 +4464,46 @@ const audio = (() => {
   };
 })();
 function unlockAudio() { try { audio.arm(); } catch (e) {} try { syncAgua(); } catch (e) {} }
-/* Sonido de agua de las playas nuevas: bucle suave con fundido, sigue sonido/volumen globales */
-const aguaAud = new Audio(); aguaAud.loop = true; aguaAud.preload = 'none'; aguaAud.volume = 0;
-let aguaSrc = '', aguaTarget = 0;
+/* Sonido de agua de las playas nuevas (Ronda 3): Web Audio con AudioBufferSourceNode en bucle,
+   sin el hueco que deja el elemento <audio> al repetir un MP3. Sigue sonido/volumen globales. */
+const agua = { ctx: null, gain: null, buffers: {}, loading: {}, src: null, cur: '', vol: 0, want: '' };
+function aguaCtx() {
+  if (agua.ctx) return agua.ctx;
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; agua.ctx = new AC(); agua.gain = agua.ctx.createGain(); agua.gain.gain.value = 0; agua.gain.connect(agua.ctx.destination); } catch (e) { agua.ctx = null; }
+  return agua.ctx;
+}
+function aguaLoad(url) {
+  if (agua.buffers[url] || agua.loading[url]) return;
+  const ctx = aguaCtx(); if (!ctx) return;
+  agua.loading[url] = fetch(url).then((r) => r.arrayBuffer()).then((ab) => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }))
+    .then((buf) => { agua.buffers[url] = buf; agua.loading[url] = null; aguaApply(); })
+    .catch(() => { agua.loading[url] = null; });
+}
+function aguaStop() { if (agua.src) { try { agua.src.stop(); } catch (e) {} try { agua.src.disconnect(); } catch (e) {} agua.src = null; } agua.cur = ''; }
+function aguaApply() {
+  const ctx = agua.ctx; if (!ctx) return;
+  const buf = agua.want ? agua.buffers[agua.want] : null;
+  if (agua.want && !buf) { aguaLoad(agua.want); }
+  if (buf && agua.cur !== agua.want) {
+    aguaStop();
+    const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = 0; s.loopEnd = buf.duration;
+    s.connect(agua.gain); s.start(0); agua.src = s; agua.cur = agua.want;
+  }
+  const target = agua.want && buf ? agua.vol : 0;
+  const now = ctx.currentTime;
+  try { agua.gain.gain.cancelScheduledValues(now); agua.gain.gain.setTargetAtTime(target, now, target > 0 ? 1.2 : 0.8); } catch (e) { agua.gain.gain.value = target; }
+  if (!agua.want && agua.src) { const s = agua.src; setTimeout(() => { if (!agua.want && agua.src === s) aguaStop(); }, 4000); }
+}
 function syncAgua() {
   const p = (typeof prefs.scene === 'string' && prefs.scene.startsWith('paisaje:')) ? PAISAJES_16K.find((q) => 'paisaje:' + q.slug === prefs.scene) : null;
-  const want = p && p.agua && prefs.sound ? p.agua : '';
-  if (want && want !== aguaSrc) { aguaSrc = want; aguaAud.src = want; aguaAud.volume = 0; }
-  aguaTarget = want ? Math.min(1, 0.25 + (prefs.volume || 0.2) * 1.6) * 0.7 : 0;
-  if (want && aguaAud.paused) aguaAud.play().catch(() => {});
+  agua.want = p && p.agua && prefs.sound ? p.agua : '';
+  agua.vol = Math.min(1, 0.25 + (prefs.volume || 0.2) * 1.6) * 0.7;
+  if (!agua.want && !agua.ctx) return;
+  const ctx = aguaCtx(); if (!ctx) return;
+  if (ctx.state === 'suspended') { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); }
+  aguaApply();
 }
-setInterval(() => { try { syncAgua(); const v = aguaAud.volume, d = aguaTarget - v; aguaAud.volume = Math.max(0, Math.min(1, v + Math.sign(d) * Math.min(Math.abs(d), 0.04))); if (aguaTarget === 0 && aguaAud.volume === 0 && !aguaAud.paused) aguaAud.pause(); } catch (e) {} }, 250);
+setInterval(() => { try { syncAgua(); } catch (e) {} }, 500);
 window.addEventListener('pointerdown', unlockAudio, { capture: true });
 window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
 window.addEventListener('keydown', unlockAudio, { capture: true });

@@ -774,18 +774,18 @@ void main(){
       float w = sin(auv.x * 95.0 + t * 0.21 + 1.7 * sin(auv.x * 23.0 - t * 0.07)) * 0.6
               + sin(auv.x * 41.0 - t * 0.13 + auv.y * 60.0) * 0.4;
       float dist = smoothstep(0.0, 0.035, 0.5 - auv.y); // más calma junto al horizonte
-      ds.y += w * 0.0011 * mA * (0.35 + 0.65 * dist);
+      ds.y += w * 0.0010 * mA * (0.30 + 0.70 * dist);
       ds = normalize(ds);
       // brillo que se desplaza despacio
       float g = vn(vec2(auv.x * 140.0 - t * 0.05, auv.y * 420.0 + t * 0.03));
-      g = smoothstep(0.58, 0.86, g);
+      g = smoothstep(0.60, 0.90, g);
       glow = g * mA * (0.5 + 0.5 * sin(t * 0.17 + auv.x * 30.0));
     }
   }
   vec3 cPrev = uPrevOk > 0.5 ? texture2D(uPrev, eqUV(ds)).rgb : vec3(0.0);
   vec3 cHi = uHiFade > 0.001 ? textureCube(uCube, ds).rgb : cPrev;
   vec3 col = mix(cPrev, cHi, uHiFade) * uBright;
-  if (glow > 0.0) col = col + (vec3(1.0) - col) * glow * 0.16;
+  if (glow > 0.0) col = col + (vec3(1.0) - col) * glow * 0.13;
   float ready = max(uPrevOk, uHiFade);
   float a = uAlpha * ready;
   if (a < 0.01) discard;

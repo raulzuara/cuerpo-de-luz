@@ -712,3 +712,13 @@ Petición de Raúl: tres playas tropicales tipo Caribe, mejora de calidad, movim
 - Ajuste fino de amplitud/velocidad del oleaje y del brillo si Raúl lo ve en las gafas; probar máscara más precisa en la orilla de Amanecer en la arena.
 - Opción Web Audio con AudioBufferSourceNode para bucle sin hueco garantizado.
 - Seguir buscando la 360 caribeña libre.
+
+### Ronda 3 (23-12-2026)
+- **Máscara de Amanecer en la arena**: rehecha con el contorno real de la orilla (polígono trazado sobre la foto), incluye el reflejo del sol y la espuma y llega a los dos extremos del mar; la arena queda fuera (exclusión por color pardo). Antes dejaba fuera el reflejo del sol y parte de la orilla.
+- **Mirador y Terraza**: la máscara apenas tocaba algunos arbustos (máx. 0,86 y 0,46). Se excluye la vegetación dilatada: máx. 0,21 y 0,02. Los bordes de árboles y edificios que marcaba la diferencia entre fotogramas vienen de la deriva lenta de la cámara y del error residual de alineación, no de la máscara.
+- **Oleaje y brillo**: ajuste fino a la baja: amplitud 0,0011 → 0,0010, más calma junto al horizonte, brillo máx. 0,16 → 0,13 y destellos algo más escasos.
+- **Audio**: pasa a Web Audio (AudioBufferSourceNode con loop=true, loopStart 0, loopEnd = duración), con fundidos exponenciales. Comprobado en Chrome headless: contexto en marcha, buffer de 20,5 s, bucle activo en las tres escenas, salto en el empalme ≤ paso medio entre muestras, sin errores.
+- **Búsqueda Caribe**: Openverse (índice de Flickr CC0/CC-BY). Candidatas «The Secret Paradise 360°» (Stig Nygaard, CC BY: charca en selva con gente, no playa) y «Mirissa Beach» (fotósfera con bandas negras, turistas, < 1024 de ancho útil). Ninguna válida.
+### Siguiente ronda (4)
+- Esperar la opinión de Raúl en las gafas sobre oleaje, brillo y volumen.
+- Caribe real: banco de pago (360Cities) o foto propia.
