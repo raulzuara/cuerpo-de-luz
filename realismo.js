@@ -51,9 +51,9 @@ export const PAISAJES_16K = [
   { slug: 'gamrig',               name: 'Mirador de pinos',  cat: 'Montaña', dir: 'assets/paisajes16k/gamrig/',               prev: 'paisajes16k/gamrig/prev.jpg' },
   { slug: 'rooitou_park',         name: 'Pradera esmeralda', cat: 'Pradera', dir: 'assets/paisajes16k/rooitou_park/',         prev: 'paisajes16k/rooitou_park/prev.jpg' },
   { slug: 'chinese_garden',       name: 'Estanque zen',      cat: 'Jardín',  dir: 'assets/paisajes16k/chinese_garden/',       prev: 'paisajes16k/chinese_garden/prev.jpg' },
-  { slug: 'umhlanga_sunrise', name: 'Amanecer en la arena', cat: 'Playa', dir: 'assets/paisajes16k/umhlanga_sunrise/', prev: 'paisajes16k/umhlanga_sunrise/prev.jpg', agua: 'audio/agua/olas.mp3' },
-  { slug: 'illovo_beach_balcony', name: 'Terraza sobre el mar', cat: 'Playa', dir: 'assets/paisajes16k/illovo_beach_balcony/', prev: 'paisajes16k/illovo_beach_balcony/prev.jpg', agua: 'audio/agua/brisa.mp3' },
-  { slug: 'sundowner_overlook', name: 'Mirador del océano', cat: 'Costa', dir: 'assets/paisajes16k/sundowner_overlook/', prev: 'paisajes16k/sundowner_overlook/prev.jpg', agua: 'audio/agua/orilla.mp3' },
+  { slug: 'umhlanga_sunrise', name: 'Amanecer en la arena', cat: 'Playa', dir: 'assets/paisajes16k/umhlanga_sunrise/', prev: 'paisajes16k/umhlanga_sunrise/prev.jpg', aguaMask: 'assets/paisajes16k/umhlanga_sunrise/agua.jpg', agua: 'audio/agua/olas.mp3' },
+  { slug: 'illovo_beach_balcony', name: 'Terraza sobre el mar', cat: 'Playa', dir: 'assets/paisajes16k/illovo_beach_balcony/', prev: 'paisajes16k/illovo_beach_balcony/prev.jpg', aguaMask: 'assets/paisajes16k/illovo_beach_balcony/agua.jpg', agua: 'audio/agua/brisa.mp3' },
+  { slug: 'sundowner_overlook', name: 'Mirador del océano', cat: 'Costa', dir: 'assets/paisajes16k/sundowner_overlook/', prev: 'paisajes16k/sundowner_overlook/prev.jpg', aguaMask: 'assets/paisajes16k/sundowner_overlook/agua.jpg', agua: 'audio/agua/orilla.mp3' },
 ];
 
 export function initRealismo(ctx) {
@@ -608,6 +608,12 @@ void main(){
     return null;
   }
 
+  const uAguaMask = { value: null };
+  const uAguaOn = { value: 0 };
+  const uAguaTime = { value: 0 };
+  let aguaMaskTex = null;
+  function disposeAguaMask() { if (aguaMaskTex) { try { aguaMaskTex.dispose(); } catch (_) {} } aguaMaskTex = null; uAguaMask.value = null; }
+
   const p16 = {
     vis: 0, requested: false, activeSlug: null, activeName: '',
     prev: 0, hi: 0, hiFade: 0, faceSize: 0,
@@ -689,6 +695,15 @@ void main(){
       uP16Prev.value = pt;
     }
 
+    // 1b) Máscara del mar (solo escenas con agua animada)
+    disposeAguaMask();
+    if (entry.aguaMask) {
+      const mt = new THREE.TextureLoader().load(''.concat(entry.aguaMask), (t) => {
+        if (tok !== p16.loadToken) { try { t.dispose(); } catch (_) {} return; }
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        uAguaMask.value = t; aguaMaskTex = t;
+      });
+    }
     // 2) Cubemap 6 x 4096x4096 (resolución nativa 16K en el horizonte, 100,7 Mpx, cero costuras WebGL2)
     if (maxCubeSize >= 4096) {
       const cubeLoader = new THREE.CubeTextureLoader();
@@ -735,6 +750,7 @@ void main(){
       uHiFade: uP16HiFade,
       uAlpha: uP16Alpha,
       uBright: { value: 1 },
+      uAguaMask, uAguaOn, uAguaTime,
     },
     vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `precision highp float;
@@ -742,12 +758,34 @@ varying vec3 vD;
 uniform sampler2D uPrev;
 uniform samplerCube uCube;
 uniform float uPrevOk, uHiFade, uAlpha, uBright;
+uniform sampler2D uAguaMask;
+uniform float uAguaOn, uAguaTime;
 ${GL_COMMON}
 void main(){
   vec3 d = normalize(vD);
-  vec3 cPrev = uPrevOk > 0.5 ? texture2D(uPrev, eqUV(d)).rgb : vec3(0.0);
-  vec3 cHi = uHiFade > 0.001 ? textureCube(uCube, d).rgb : cPrev;
+  vec3 ds = d;
+  float mA = 0.0, glow = 0.0;
+  if (uAguaOn > 0.001) {
+    vec2 auv = eqUV(d);
+    mA = texture2D(uAguaMask, auv).r * uAguaOn;
+    if (mA > 0.002) {
+      float t = uAguaTime;
+      // oleaje lentísimo: desplazamiento vertical de pocos píxeles, dos ondas desfasadas
+      float w = sin(auv.x * 95.0 + t * 0.21 + 1.7 * sin(auv.x * 23.0 - t * 0.07)) * 0.6
+              + sin(auv.x * 41.0 - t * 0.13 + auv.y * 60.0) * 0.4;
+      float dist = smoothstep(0.0, 0.035, 0.5 - auv.y); // más calma junto al horizonte
+      ds.y += w * 0.0011 * mA * (0.35 + 0.65 * dist);
+      ds = normalize(ds);
+      // brillo que se desplaza despacio
+      float g = vn(vec2(auv.x * 140.0 - t * 0.05, auv.y * 420.0 + t * 0.03));
+      g = smoothstep(0.58, 0.86, g);
+      glow = g * mA * (0.5 + 0.5 * sin(t * 0.17 + auv.x * 30.0));
+    }
+  }
+  vec3 cPrev = uPrevOk > 0.5 ? texture2D(uPrev, eqUV(ds)).rgb : vec3(0.0);
+  vec3 cHi = uHiFade > 0.001 ? textureCube(uCube, ds).rgb : cPrev;
   vec3 col = mix(cPrev, cHi, uHiFade) * uBright;
+  if (glow > 0.0) col = col + (vec3(1.0) - col) * glow * 0.16;
   float ready = max(uPrevOk, uHiFade);
   float a = uAlpha * ready;
   if (a < 0.01) discard;
@@ -757,7 +795,7 @@ void main(){
   }));
   playaDome.renderOrder = -97; playaDome.frustumCulled = false; playaDome.visible = false; scene.add(playaDome);
 
-  function updatePlaya16k(dt) {
+  function updatePlaya16k(dt, time) {
     const entry = getPaisajeEntry(prefs.scene);
     const want = !!entry;
     if (want) loadPaisaje16k(entry);
@@ -765,6 +803,9 @@ void main(){
     if (p16.hi) p16.hiFade = Math.min(1, p16.hiFade + dt / 0.65);
     uP16HiFade.value = p16.hiFade * p16.hiFade * (3 - 2 * p16.hiFade);
     uP16Alpha.value = p16.vis;
+    const aEntry = getPaisajeEntry(prefs.scene);
+    uAguaOn.value = (aEntry && aEntry.aguaMask && aguaMaskTex) ? 1 : 0;
+    uAguaTime.value = time || 0;
     playaDome.material.uniforms.uBright.value = Math.min(1.4, Math.max(0.4, Number.isFinite(prefs.brightness) ? prefs.brightness : 1));
     playaDome.visible = p16.vis > 0.01 && (p16.prev === 1 || p16.hi === 1);
     if (playaDome.visible) {
@@ -784,7 +825,7 @@ void main(){
   function update(dt, time) {
     const rtA = updateOrillaReal(dt, time);
     const rtB = updateCosmos(dt, time);
-    updatePlaya16k(dt);
+    updatePlaya16k(dt, time);
     // en los modos de rayos, foveación fija (alivia los bordes en el Quest); si no, como siempre (0)
     const want = (rtA || rtB) ? 1 : 0;
     if (renderer.xr.isPresenting && want !== fov) { renderer.xr.setFoveation(want); fov = want; }

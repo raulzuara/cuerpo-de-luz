@@ -701,3 +701,14 @@ Petición de Raúl: tres playas tropicales tipo Caribe, mejora de calidad, movim
 ### Siguiente ronda (2)
 - Shader de brillo/oleaje lento sobre la zona de mar: máscara del agua por debajo del horizonte en las caras del cubemap + capa esférica aditiva con ruido lento (amplitud muy baja).
 - Revisar volumen real del agua en el Quest y bucle sin corte.
+
+### Ronda 2 (23-12-2026)
+- **Movimiento del agua**: shader en el domo de paisajes 16K con máscara del mar por escena (`agua.jpg`, 2048×1024, polígono del mar × detección de color azul/espuma, bordes suavizados). Oleaje vertical lentísimo (±0,0011 en dirección, ~2 px) con dos ondas desfasadas, más calmado junto al horizonte, y brillo suave que se desplaza (máx. +16 % hacia blanco). Solo en las tres escenas nuevas.
+- Verificación: Chrome headless (SwiftShader) + Playwright; la cámara deriva sola unos 2 px/s, así que se alinearon fotogramas separados 14 s con ECC (homografía). Diferencia concentrada en el mar; con amplitud exagerada (×27) se confirmó que el efecto queda solo en el agua. Sin errores de página ni de shader. Sin costuras visibles en el cubemap.
+- **Mirador del océano**: de 17,5 MB a 9,2 MB (6 caras + previo). Recompresión desde el original con la misma nitidez (q36) y tramado suave solo en zonas lisas (cielo) para evitar bandas. Detalle ≥98,5 % del original.
+- **Sonido**: la primera versión de bucle empezaba con el fundido de entrada de ElevenLabs (bajón al repetir, sobre todo en orilla). Rehecho: fundido cruzado de 1,5 s de la cola sobre el inicio, nivel igualado a −24 dB RMS y picos < 0,96. Sin saltos en el empalme (paso máximo en el bucle ≤ al del resto). Volumen de reproducción subido un 27 % (×0,7). Sigue siendo un elemento HTML Audio: en el Quest real conviene escucharlo.
+- Búsqueda de Caribe real: Wikimedia (búsqueda + categoría de equirectangulares), Poly Haven, Flickr (resultados cargados por JS, sin lista), 360Cities e iStock (no libres). Sin equirectangular libre con arena blanca, palmeras y turquesa. No se añade cuarta escena.
+### Siguiente ronda (3)
+- Ajuste fino de amplitud/velocidad del oleaje y del brillo si Raúl lo ve en las gafas; probar máscara más precisa en la orilla de Amanecer en la arena.
+- Opción Web Audio con AudioBufferSourceNode para bucle sin hueco garantizado.
+- Seguir buscando la 360 caribeña libre.

@@ -4471,7 +4471,7 @@ function syncAgua() {
   const p = (typeof prefs.scene === 'string' && prefs.scene.startsWith('paisaje:')) ? PAISAJES_16K.find((q) => 'paisaje:' + q.slug === prefs.scene) : null;
   const want = p && p.agua && prefs.sound ? p.agua : '';
   if (want && want !== aguaSrc) { aguaSrc = want; aguaAud.src = want; aguaAud.volume = 0; }
-  aguaTarget = want ? Math.min(1, 0.25 + (prefs.volume || 0.2) * 1.6) * 0.55 : 0;
+  aguaTarget = want ? Math.min(1, 0.25 + (prefs.volume || 0.2) * 1.6) * 0.7 : 0;
   if (want && aguaAud.paused) aguaAud.play().catch(() => {});
 }
 setInterval(() => { try { syncAgua(); const v = aguaAud.volume, d = aguaTarget - v; aguaAud.volume = Math.max(0, Math.min(1, v + Math.sign(d) * Math.min(Math.abs(d), 0.04))); if (aguaTarget === 0 && aguaAud.volume === 0 && !aguaAud.paused) aguaAud.pause(); } catch (e) {} }, 250);
