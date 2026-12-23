@@ -27,7 +27,14 @@ const RESP_RHYTHMS = {
   '4-7-8': { id: '4-7-8', label: '4-7-8 · Descanso', inhale: 4, hold: 7, exhale: 8, period: 19 },
 };
 const RESP_RHYTHM_IDS = ['4-6', '5-5', '4-7-8'];
-const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, paisajeCosmico: false, respRitmo: '4-6', respHaptica: true, auroraResp: false, nebulosaResp: false, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza', orillaMin: 7, membrana: false, finalDissolve: false };
+const COSMIC_SPEEDS = {
+  quieto: { id: 'quieto', label: 'Quieto', mult: 0.0 },
+  lento: { id: 'lento', label: 'Lento', mult: 0.35 },
+  suave: { id: 'suave', label: 'Suave', mult: 1.0 },
+};
+const COSMIC_SPEED_IDS = ['quieto', 'lento', 'suave'];
+const COSMIC_SPEED_SCENES = ['espacio-profundo', 'respiracion-estelar', 'horizonte-nocturno', 'aurora-cosmica', 'nebulosa-lejana'];
+const prefs = { ver: 2, meditation: 'personalizada', mode: '0', scene: 'negro', color: 'estilo', trunk: true, speed: 'lento', cosmicSpeed: 'suave', brightness: 1, pulse: 4, space: 1, density: 1, sound: true, volume: 0.2, paisajeCosmico: false, respRitmo: '4-6', respHaptica: true, auroraResp: false, nebulosaResp: false, frasesOn: false, frasesTexto: FRASES_DEFAULT, abiertoMin: 6.5, guia: 'sanacion', manosDeshacer: false, atravesarVar: 'plaza', orillaMin: 7, membrana: false, finalDissolve: false };
 try {
   const raw = JSON.parse(localStorage.getItem(STORE) || 'null');
   if (raw && typeof raw === 'object') { Object.assign(prefs, raw); if (raw.ver !== 2 && prefs.mode === 'auto') prefs.mode = '0'; }  // nada rota solo por defecto
@@ -79,6 +86,33 @@ prefs.finalDissolve = prefs.finalDissolve === true;
 { const fdp = (params.get('disolucion') || '').toLowerCase(); if (fdp === '0' || fdp === 'off') prefs.finalDissolve = false; if (fdp === '1' || fdp === 'on') prefs.finalDissolve = true; }
 { const arp = params.get('auroraResp') || params.get('aurora_resp'); if (arp === '0' || arp === 'off') prefs.auroraResp = false; if (arp === '1' || arp === 'on') prefs.auroraResp = true; }
 { const nrp = params.get('nebulosaResp') || params.get('nebulosa_resp'); if (nrp === '0' || nrp === 'off') prefs.nebulosaResp = false; if (nrp === '1' || nrp === 'on') prefs.nebulosaResp = true; }
+prefs.cosmicSpeed = COSMIC_SPEED_IDS.includes(prefs.cosmicSpeed) ? prefs.cosmicSpeed : 'suave';
+{ const vp = (params.get('velocidad') || params.get('vel') || '').trim().toLowerCase(); if (COSMIC_SPEED_IDS.includes(vp)) prefs.cosmicSpeed = vp; }
+const cosmicDrift = {
+  time: 0,
+  speed: (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).mult,
+  target: (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).mult,
+  tau: 1.0,
+};
+function updateCosmicDrift(dt) {
+  const cfg = COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave;
+  cosmicDrift.target = cfg.mult;
+  const stepDt = Math.max(0, Math.min(dt || 0, 0.1));
+  const k = 1 - Math.exp(-stepDt / cosmicDrift.tau);
+  cosmicDrift.speed += (cosmicDrift.target - cosmicDrift.speed) * k;
+  if (Math.abs(cosmicDrift.speed - cosmicDrift.target) < 0.0005) cosmicDrift.speed = cosmicDrift.target;
+  if (cosmicDrift.speed < 0) cosmicDrift.speed = 0;
+  cosmicDrift.time += stepDt * cosmicDrift.speed;
+  return cosmicDrift.time;
+}
+const cosmicSpeedInfo = {
+  get mode() { return prefs.cosmicSpeed; },
+  get label() { return (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).label; },
+  get target() { return cosmicDrift.target; },
+  get speed() { return cosmicDrift.speed; },
+  get driftTime() { return cosmicDrift.time; },
+  get activeInScene() { return COSMIC_SPEED_SCENES.includes(prefs.scene); },
+};
 if (COLOR_IDS.includes(params.get('color'))) prefs.color = params.get('color');
 if (params.get('trunk') === '0') prefs.trunk = false;
 if (params.get('frases') === '0' || params.get('frases') === 'off') prefs.frasesOn = false;
@@ -159,6 +193,7 @@ function sanitizeFavorite(raw) {
   const rh = raw.respHaptica !== false;
   const ar = raw.auroraResp === true;
   const nr = raw.nebulosaResp === true; // retrocompatible: favoritos antiguos sin el campo → apagado
+  const cs = COSMIC_SPEED_IDS.includes(raw.cosmicSpeed) ? raw.cosmicSpeed : 'suave'; // retrocompatible: favoritos antiguos sin el campo → suave
   const fd = raw.finalDissolve === true;
   const pc = !!raw.paisajeCosmico;
   const sn = pc ? true : (raw.sound !== false);
@@ -171,7 +206,7 @@ function sanitizeFavorite(raw) {
   const tmRaw = parseInt(raw.timer, 10);
   const tm = SESSION_TIMER_MINS.includes(tmRaw) ? tmRaw : 0;
   const savedAt = typeof raw.savedAt === 'string' ? raw.savedAt : null;
-  return { id: FAVORITE_PRESET_ID, scene: sc, presencia: pr, respRitmo: rr, respHaptica: rh, auroraResp: ar, nebulosaResp: nr, finalDissolve: fd, paisajeCosmico: pc, sound: sn, brightness: br, density: den, volume: vol, timer: tm, savedAt };
+  return { id: FAVORITE_PRESET_ID, scene: sc, presencia: pr, respRitmo: rr, respHaptica: rh, auroraResp: ar, nebulosaResp: nr, cosmicSpeed: cs, finalDissolve: fd, paisajeCosmico: pc, sound: sn, brightness: br, density: den, volume: vol, timer: tm, savedAt };
 }
 function loadFavoritePreset() {
   try { return sanitizeFavorite(JSON.parse(localStorage.getItem(FAV_STORE) || 'null')); } catch (e) { return null; }
@@ -208,6 +243,7 @@ function formatFavoriteSummary(fav) {
   const scName = SCENE_NAMES[fav.scene] || fav.scene;
   const presLabel = fav.presencia === 'entorno' ? 'Solo entorno' : fav.presencia === 'sutil' ? 'Sutil' : 'Plena';
   const parts = [scName, presLabel];
+  if (COSMIC_SPEED_SCENES.includes(fav.scene) && fav.cosmicSpeed && COSMIC_SPEEDS[fav.cosmicSpeed]) parts.push(COSMIC_SPEEDS[fav.cosmicSpeed].label);
   if (fav.timer > 0) parts.push(fav.timer + ' min');
   parts.push(Math.round(fav.brightness * 100) + '%');
   return parts.join(' · ');
@@ -1060,7 +1096,7 @@ function updateRespiracion(dt, time) {
   if (!respGrp.visible) return;
   respGrp.position.copy(head);
   respHalo.position.set(0, -1.5, 0);
-  respU.uTime.value = time; respU.uAlpha.value = respState.alpha; respU.uBreath.value = respState.breath;
+  respU.uTime.value = cosmicDrift.time; respU.uAlpha.value = respState.alpha; respU.uBreath.value = respState.breath;
   respU.uBright.value = 0.55 + 0.55 * (prefs.brightness ?? 1);
   respU.uDens.value = clamp(0.35 + 0.6 * (prefs.density ?? 1) * quality, 0.3, 1.05);
   respU.uPx.value = Math.min(2, renderer.getPixelRatio ? renderer.getPixelRatio() : 1);
@@ -1369,7 +1405,7 @@ function updateAurora(dt, time) {
   aurGrp.visible = aurState.alpha > 0.01;
   if (!aurGrp.visible) return;
   aurGrp.position.copy(head);
-  aurU.uTime.value = time; aurU.uAlpha.value = aurState.alpha;
+  aurU.uTime.value = cosmicDrift.time; aurU.uAlpha.value = aurState.alpha;
   aurU.uBright.value = prefs.brightness ?? 1;
   aurU.uDens.value = starDensValue();
   aurU.uBreath.value = aurState.breath;
@@ -1460,7 +1496,7 @@ function updateNebulosa(dt, time) {
   nebGrp.visible = nebState.alpha > 0.01;
   if (!nebGrp.visible) return;
   nebGrp.position.copy(head);
-  nebU.uTime.value = time; nebU.uAlpha.value = nebState.alpha;
+  nebU.uTime.value = cosmicDrift.time; nebU.uAlpha.value = nebState.alpha;
   nebU.uBright.value = prefs.brightness ?? 1;
   nebU.uDens.value = starDensValue();
   nebU.uPx.value = renderer.getPixelRatio();
@@ -1495,14 +1531,14 @@ function updateHorizonte(dt, time) {
   const dens = starDensValue();
   const spd = SPEED[prefs.speed] ?? 0.4;
   horGrp.position.copy(head);
-  horU.uTime.value = time; horU.uAlpha.value = horState.alpha; horU.uBright.value = br;
+  horU.uTime.value = cosmicDrift.time; horU.uAlpha.value = horState.alpha; horU.uBright.value = br;
   horU.uDens.value = dens; horU.uSpeed.value = spd;
   horU.uPx.value = Math.min(2, renderer.getPixelRatio ? renderer.getPixelRatio() : 1);
   if (!horMetSt.active) {
-    horMetSt.next -= dt;
-    if (horMetSt.next <= 0) spawnHorMeteor();
+    horMetSt.next -= dt * cosmicDrift.speed;
+    if (horMetSt.next <= 0 && cosmicDrift.speed > 0.001) spawnHorMeteor();
   } else {
-    horMetSt.t += dt;
+    horMetSt.t += dt * Math.max(0.25, cosmicDrift.speed);
     const u = horMetSt.t / horMetSt.dur;
     if (u >= 1) {
       horMetSt.active = false; horMetTop.line.visible = horMetRef.line.visible = false;
@@ -1534,22 +1570,22 @@ function updateProfundo(dt, time) {
   const dens = starDensValue();
   const spd = SPEED[prefs.speed] ?? 1;
   profDome.position.copy(head);
-  profDomeMat.uniforms.uTime.value = time;
+  profDomeMat.uniforms.uTime.value = cosmicDrift.time;
   profDomeMat.uniforms.uAlpha.value = profAlpha;
   profDomeMat.uniforms.uBright.value = br;
   profDomeMat.uniforms.uSpeed.value = spd;
-  profMat.uniforms.uTime.value = time;
+  profMat.uniforms.uTime.value = cosmicDrift.time;
   profMat.uniforms.uAlpha.value = profAlpha;
   profMat.uniforms.uBright.value = br;
   profMat.uniforms.uDens.value = dens;
   profMat.uniforms.uSpeed.value = spd;
   // Estrellas fugaces sutiles
   if (!profMeteorSt.active) {
-    profMeteorSt.next -= dt;
-    if (profMeteorSt.next <= 0) spawnProfMeteor();
+    profMeteorSt.next -= dt * cosmicDrift.speed;
+    if (profMeteorSt.next <= 0 && cosmicDrift.speed > 0.001) spawnProfMeteor();
     profMeteor.visible = false;
   } else {
-    profMeteorSt.t += dt;
+    profMeteorSt.t += dt * Math.max(0.25, cosmicDrift.speed);
     const u = profMeteorSt.t / profMeteorSt.dur;
     if (u >= 1) {
       profMeteorSt.active = false;
@@ -3732,6 +3768,7 @@ function update(dt, time) {
   stars.visible = env.star > 0.01; starMat.uniforms.uAlpha.value = env.star * 1.0; starMat.uniforms.uTime.value = time;
   const expOn = env.expand > 0.01;
   expStars.visible = expNeb.visible = expOn;
+  updateCosmicDrift(dt);
   if (typeof updateProfundo === 'function') updateProfundo(dt, time);
   if (typeof updateRespiracion === 'function') updateRespiracion(dt, time);
   if (typeof updateHorizonte === 'function') updateHorizonte(dt, time);
@@ -4657,6 +4694,7 @@ function saveFavoritePreset() {
     respHaptica: prefs.respHaptica,
     auroraResp: prefs.auroraResp,
     nebulosaResp: !!prefs.nebulosaResp,
+    cosmicSpeed: prefs.cosmicSpeed,
     finalDissolve: !!prefs.finalDissolve,
     paisajeCosmico: prefs.paisajeCosmico,
     sound: prefs.sound,
@@ -4703,6 +4741,7 @@ function applySessionPreset(id, opts) {
     if (typeof p.respHaptica === 'boolean') chooseRespHaptica(p.respHaptica);
     if (typeof p.auroraResp === 'boolean') chooseAuroraResp(p.auroraResp);
     if (p.id === FAVORITE_PRESET_ID || typeof p.nebulosaResp === 'boolean') chooseNebulosaResp(p.nebulosaResp === true);
+    if (p.id === FAVORITE_PRESET_ID || COSMIC_SPEED_IDS.includes(p.cosmicSpeed)) chooseCosmicSpeed(COSMIC_SPEED_IDS.includes(p.cosmicSpeed) ? p.cosmicSpeed : 'suave', fromUrl);
     chooseFinalDissolve(p.finalDissolve === true);
     chooseScene(p.scene);
     setBodyPresence(p.presencia, fromUrl);
@@ -4814,6 +4853,19 @@ function chooseNebulosaResp(on) {
   const ap = activePreset ? getPresetDef(activePreset) : null;
   if (ap && typeof ap.nebulosaResp === 'boolean' && ap.nebulosaResp !== prefs.nebulosaResp) clearActivePreset();
   savePrefs(); ui.sync(); vrMenu.dirty();
+}
+function chooseCosmicSpeed(id, snap) {
+  const key = String(id || '').trim().toLowerCase();
+  if (!COSMIC_SPEED_IDS.includes(key)) return prefs.cosmicSpeed;
+  prefs.cosmicSpeed = key;
+  const target = COSMIC_SPEEDS[key].mult;
+  cosmicDrift.target = target;
+  if (snap) cosmicDrift.speed = target;
+  clearActivePreset();
+  savePrefs();
+  if (typeof ui !== 'undefined' && ui && ui.sync) ui.sync();
+  if (typeof vrMenu !== 'undefined' && vrMenu && vrMenu.dirty) vrMenu.dirty();
+  return prefs.cosmicSpeed;
 }
 function chooseMembrana(on) { prefs.membrana = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
 function chooseFrases(on) { prefs.frasesOn = !!on; savePrefs(); ui.sync(); vrMenu.dirty(); }
@@ -5055,42 +5107,59 @@ const vrMenu = (() => {
         text('Imágenes: NASA · NASA SVS · NASA/ESA Hubble (STScI)', 410, 571, '500 13px system-ui, sans-serif', 'rgba(200,215,255,0.55)', 'center');
         yb = 480;
       } else if (prefs.scene === 'respiracion-estelar') {
-        button(36, 428, 181, 46, '4-6 · Relajante', { sel: prefs.respRitmo === '4-6', small: true, fs: 15, act: () => chooseRespRitmo('4-6') });
-        button(225, 428, 181, 46, '5-5 · Coherencia', { sel: prefs.respRitmo === '5-5', small: true, fs: 15, act: () => chooseRespRitmo('5-5') });
-        button(414, 428, 181, 46, '4-7-8 · Descanso', { sel: prefs.respRitmo === '4-7-8', small: true, fs: 15, act: () => chooseRespRitmo('4-7-8') });
-        button(603, 428, 181, 46, (prefs.respHaptica ? '✓ ' : '') + 'Háptica VR', { sel: prefs.respHaptica, small: true, fs: 15, act: () => chooseRespHaptica(!prefs.respHaptica) });
-        yb = 480;
+        button(36, 426, 181, 40, '4-6 · Relajante', { sel: prefs.respRitmo === '4-6', small: true, fs: 15, act: () => chooseRespRitmo('4-6') });
+        button(225, 426, 181, 40, '5-5 · Coherencia', { sel: prefs.respRitmo === '5-5', small: true, fs: 15, act: () => chooseRespRitmo('5-5') });
+        button(414, 426, 181, 40, '4-7-8 · Descanso', { sel: prefs.respRitmo === '4-7-8', small: true, fs: 15, act: () => chooseRespRitmo('4-7-8') });
+        button(603, 426, 181, 40, (prefs.respHaptica ? '✓ ' : '') + 'Háptica VR', { sel: prefs.respHaptica, small: true, fs: 15, act: () => chooseRespHaptica(!prefs.respHaptica) });
+        text('VELOCIDAD CÓSMICA', 38, 496, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.65)');
+        button(225, 472, 181, 38, 'Quieto', { sel: prefs.cosmicSpeed === 'quieto', small: true, fs: 15, act: () => chooseCosmicSpeed('quieto') });
+        button(414, 472, 181, 38, 'Lento', { sel: prefs.cosmicSpeed === 'lento', small: true, fs: 15, act: () => chooseCosmicSpeed('lento') });
+        button(603, 472, 181, 38, 'Suave', { sel: prefs.cosmicSpeed === 'suave', small: true, fs: 15, act: () => chooseCosmicSpeed('suave') });
+        yb = -1;
       } else if (prefs.scene === 'aurora-cosmica') {
-        button(36, 428, 181, 46, (prefs.auroraResp ? '✓ ' : '') + 'Respira', { sel: prefs.auroraResp, small: true, fs: 15, act: () => chooseAuroraResp(!prefs.auroraResp) });
-        button(225, 428, 181, 46, '4-6 · Relajante', { sel: prefs.auroraResp && prefs.respRitmo === '4-6', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('4-6'); } });
-        button(414, 428, 181, 46, '5-5 · Coherencia', { sel: prefs.auroraResp && prefs.respRitmo === '5-5', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('5-5'); } });
-        button(603, 428, 181, 46, '4-7-8 · Descanso', { sel: prefs.auroraResp && prefs.respRitmo === '4-7-8', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('4-7-8'); } });
-        yb = 480;
+        button(36, 426, 181, 40, (prefs.auroraResp ? '✓ ' : '') + 'Respira', { sel: prefs.auroraResp, small: true, fs: 15, act: () => chooseAuroraResp(!prefs.auroraResp) });
+        button(225, 426, 181, 40, '4-6 · Relajante', { sel: prefs.auroraResp && prefs.respRitmo === '4-6', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('4-6'); } });
+        button(414, 426, 181, 40, '5-5 · Coherencia', { sel: prefs.auroraResp && prefs.respRitmo === '5-5', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('5-5'); } });
+        button(603, 426, 181, 40, '4-7-8 · Descanso', { sel: prefs.auroraResp && prefs.respRitmo === '4-7-8', small: true, fs: 14, act: () => { if (!prefs.auroraResp) chooseAuroraResp(true); chooseRespRitmo('4-7-8'); } });
+        text('VELOCIDAD CÓSMICA', 38, 496, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.65)');
+        button(225, 472, 181, 38, 'Quieto', { sel: prefs.cosmicSpeed === 'quieto', small: true, fs: 15, act: () => chooseCosmicSpeed('quieto') });
+        button(414, 472, 181, 38, 'Lento', { sel: prefs.cosmicSpeed === 'lento', small: true, fs: 15, act: () => chooseCosmicSpeed('lento') });
+        button(603, 472, 181, 38, 'Suave', { sel: prefs.cosmicSpeed === 'suave', small: true, fs: 15, act: () => chooseCosmicSpeed('suave') });
+        yb = -1;
       } else if (prefs.scene === 'nebulosa-lejana') {
         const denPct = Math.round(prefs.density * 100);
         const denDef = Math.abs(prefs.density - 1) < 0.005;
         const nr = !!prefs.nebulosaResp;
-        button(36, 428, 56, 46, '−', { small: true, fs: 18, disabled: prefs.density <= DENSITY_MIN + 0.001, act: () => nudgeDensity(-DENSITY_STEP) });
-        button(100, 428, 150, 46, 'Densidad ' + denPct + '%', { sel: !denDef, small: true, fs: 14, act: () => setDensity(1) });
-        button(258, 428, 56, 46, '+', { small: true, fs: 18, disabled: prefs.density >= DENSITY_MAX - 0.001, act: () => nudgeDensity(DENSITY_STEP) });
-        button(322, 428, 126, 46, (nr ? '✓ ' : '') + 'Respira', { sel: nr, small: true, fs: 15, act: () => chooseNebulosaResp(!nr) });
-        button(456, 428, 104, 46, '4-6', { sel: nr && prefs.respRitmo === '4-6', small: true, fs: 15, act: () => { if (!prefs.nebulosaResp) chooseNebulosaResp(true); chooseRespRitmo('4-6'); } });
-        button(568, 428, 104, 46, '5-5', { sel: nr && prefs.respRitmo === '5-5', small: true, fs: 15, act: () => { if (!prefs.nebulosaResp) chooseNebulosaResp(true); chooseRespRitmo('5-5'); } });
-        button(680, 428, 104, 46, '4-7-8', { sel: nr && prefs.respRitmo === '4-7-8', small: true, fs: 15, act: () => { if (!prefs.nebulosaResp) chooseNebulosaResp(true); chooseRespRitmo('4-7-8'); } });
-        yb = 480;
+        button(36, 426, 56, 40, '−', { small: true, fs: 18, disabled: prefs.density <= DENSITY_MIN + 0.001, act: () => nudgeDensity(-DENSITY_STEP) });
+        button(100, 426, 150, 40, 'Densidad ' + denPct + '%', { sel: !denDef, small: true, fs: 14, act: () => setDensity(1) });
+        button(258, 426, 56, 40, '+', { small: true, fs: 18, disabled: prefs.density >= DENSITY_MAX - 0.001, act: () => nudgeDensity(DENSITY_STEP) });
+        button(322, 426, 126, 40, (nr ? '✓ ' : '') + 'Respira', { sel: nr, small: true, fs: 15, act: () => chooseNebulosaResp(!nr) });
+        button(456, 426, 104, 40, '4-6', { sel: nr && prefs.respRitmo === '4-6', small: true, fs: 15, act: () => { if (!prefs.nebulosaResp) chooseNebulosaResp(true); chooseRespRitmo('4-6'); } });
+        button(568, 426, 104, 40, '5-5', { sel: nr && prefs.respRitmo === '5-5', small: true, fs: 15, act: () => { if (!prefs.nebulosaResp) chooseNebulosaResp(true); chooseRespRitmo('5-5'); } });
+        button(680, 426, 104, 40, '4-7-8', { sel: nr && prefs.respRitmo === '4-7-8', small: true, fs: 15, act: () => { if (!prefs.nebulosaResp) chooseNebulosaResp(true); chooseRespRitmo('4-7-8'); } });
+        text('VELOCIDAD CÓSMICA', 38, 496, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.65)');
+        button(225, 472, 181, 38, 'Quieto', { sel: prefs.cosmicSpeed === 'quieto', small: true, fs: 15, act: () => chooseCosmicSpeed('quieto') });
+        button(414, 472, 181, 38, 'Lento', { sel: prefs.cosmicSpeed === 'lento', small: true, fs: 15, act: () => chooseCosmicSpeed('lento') });
+        button(603, 472, 181, 38, 'Suave', { sel: prefs.cosmicSpeed === 'suave', small: true, fs: 15, act: () => chooseCosmicSpeed('suave') });
+        yb = -1;
       } else if (prefs.scene === 'espacio-profundo' || prefs.scene === 'horizonte-nocturno') {
         const denPct = Math.round(prefs.density * 100);
         const denDef = Math.abs(prefs.density - 1) < 0.005;
-        button(36, 428, 120, 46, '− Menos', { small: true, fs: 16, disabled: prefs.density <= DENSITY_MIN + 0.001, act: () => nudgeDensity(-DENSITY_STEP) });
-        button(164, 428, 492, 46, 'Densidad estelar · ' + denPct + '%', { sel: !denDef, small: true, fs: 16, act: () => setDensity(1) });
-        button(664, 428, 120, 46, '+ Más', { small: true, fs: 16, disabled: prefs.density >= DENSITY_MAX - 0.001, act: () => nudgeDensity(DENSITY_STEP) });
+        button(36, 428, 56, 46, '−', { small: true, fs: 18, disabled: prefs.density <= DENSITY_MIN + 0.001, act: () => nudgeDensity(-DENSITY_STEP) });
+        button(100, 428, 186, 46, 'Densidad ' + denPct + '%', { sel: !denDef, small: true, fs: 14, act: () => setDensity(1) });
+        button(294, 428, 56, 46, '+', { small: true, fs: 18, disabled: prefs.density >= DENSITY_MAX - 0.001, act: () => nudgeDensity(DENSITY_STEP) });
+        button(366, 428, 134, 46, 'Quieto', { sel: prefs.cosmicSpeed === 'quieto', small: true, fs: 15, act: () => chooseCosmicSpeed('quieto') });
+        button(508, 428, 134, 46, 'Lento', { sel: prefs.cosmicSpeed === 'lento', small: true, fs: 15, act: () => chooseCosmicSpeed('lento') });
+        button(650, 428, 134, 46, 'Suave', { sel: prefs.cosmicSpeed === 'suave', small: true, fs: 15, act: () => chooseCosmicSpeed('suave') });
         yb = 480;
       }
-      text('OPCIONES · toca para encender o apagar', 38, yb + 8, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
-      button(36, yb + 22, 181, 60, (prefs.frasesOn ? '✓ ' : '') + 'Frases de luz', { sel: prefs.frasesOn, small: true, fs: 15, act: () => chooseFrases(!prefs.frasesOn) });
-      button(225, yb + 22, 181, 60, (prefs.manosDeshacer ? '✓ ' : '') + 'Deshacer manos', { sel: prefs.manosDeshacer, small: true, fs: 14, act: () => chooseManos(!prefs.manosDeshacer) });
-      button(414, yb + 22, 181, 60, (prefs.membrana ? '✓ ' : '') + 'La membrana', { sel: prefs.membrana, small: true, fs: 15, act: () => chooseMembrana(!prefs.membrana) });
-      button(603, yb + 22, 181, 60, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
+      const optY = yb < 0 ? 518 : (yb + 22);
+      const optH = yb < 0 ? 48 : 60;
+      if (yb >= 0) text('OPCIONES · toca para encender o apagar', 38, yb + 8, '600 16px system-ui, sans-serif', 'rgba(200,215,255,0.6)');
+      button(36, optY, 181, optH, (prefs.frasesOn ? '✓ ' : '') + 'Frases de luz', { sel: prefs.frasesOn, small: true, fs: 15, act: () => chooseFrases(!prefs.frasesOn) });
+      button(225, optY, 181, optH, (prefs.manosDeshacer ? '✓ ' : '') + 'Deshacer manos', { sel: prefs.manosDeshacer, small: true, fs: 14, act: () => chooseManos(!prefs.manosDeshacer) });
+      button(414, optY, 181, optH, (prefs.membrana ? '✓ ' : '') + 'La membrana', { sel: prefs.membrana, small: true, fs: 15, act: () => chooseMembrana(!prefs.membrana) });
+      button(603, optY, 181, optH, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
     } else if (tab === 'paisajes') {
       PAISAJES_16K.forEach((p, k) => {
         const col = k % 3, row = Math.floor(k / 3);
@@ -5513,6 +5582,9 @@ const ui = (() => {
     showEl('sec-nebulosa', prefs.scene === 'nebulosa-lejana');
     { const onr = $('opt-nebulosa-resp'); if (onr) setPressed(onr, 'data-nebulosa-resp', prefs.nebulosaResp ? 'on' : 'off'); }
     showEl('sec-resp', prefs.scene === 'respiracion-estelar' || (prefs.scene === 'aurora-cosmica' && prefs.auroraResp) || (prefs.scene === 'nebulosa-lejana' && prefs.nebulosaResp));
+    showEl('sec-velocidad', COSMIC_SPEED_SCENES.includes(prefs.scene));
+    { const ov = $('opt-velocidad'); if (ov) setPressed(ov, 'data-velocidad', prefs.cosmicSpeed); }
+    { const vv = $('v-velocidad'); if (vv) vv.textContent = (COSMIC_SPEEDS[prefs.cosmicSpeed] || COSMIC_SPEEDS.suave).label; }
     { const orr = $('opt-resp-ritmo'); if (orr) setPressed(orr, 'data-ritmo', prefs.respRitmo); }
     { const orh = $('opt-resp-haptica'); if (orh) setPressed(orh, 'data-haptica', prefs.respHaptica ? 'on' : 'off'); }
     showEl('sec-atrav', prefs.scene === 'atravesar');
@@ -5630,6 +5702,7 @@ const ui = (() => {
   const om = $('opt-manos'); if (om) om.addEventListener('click', (e) => { const b = e.target.closest('button[data-manos]'); if (b) chooseManos(b.getAttribute('data-manos') === 'on'); });
   const og = $('opt-guia'); if (og) og.addEventListener('click', (e) => { const b = e.target.closest('button[data-guia]'); if (b) chooseGuia(b.getAttribute('data-guia')); });
   { const ofd = $('opt-disolucion'); if (ofd) ofd.addEventListener('click', (e) => { const b = e.target.closest('button[data-disolucion]'); if (b) chooseFinalDissolve(b.getAttribute('data-disolucion') === 'on'); }); }
+  { const ov = $('opt-velocidad'); if (ov) ov.addEventListener('click', (e) => { const b = e.target.closest('button[data-velocidad]'); if (b) chooseCosmicSpeed(b.getAttribute('data-velocidad')); }); }
   const onr = $('opt-nebulosa-resp'); if (onr) onr.addEventListener('click', (e) => { const b = e.target.closest('button[data-nebulosa-resp]'); if (b) chooseNebulosaResp(b.getAttribute('data-nebulosa-resp') === 'on'); });
   const oar = $('opt-aurora-resp'); if (oar) oar.addEventListener('click', (e) => { const b = e.target.closest('button[data-aurora-resp]'); if (b) chooseAuroraResp(b.getAttribute('data-aurora-resp') === 'on'); });
   const orr = $('opt-resp-ritmo'); if (orr) orr.addEventListener('click', (e) => { const b = e.target.closest('button[data-ritmo]'); if (b) chooseRespRitmo(b.getAttribute('data-ritmo')); });
@@ -5756,4 +5829,4 @@ checkXR();
 }
 renderer.setAnimationLoop(frame);
 
-window.__cuerpoLuz = { chooseFinalDissolve, finalDissolveInfo, setBrightness, nudgeBrightness, setDensity, nudgeDensity, DENSITY_MIN, DENSITY_MAX, DENSITY_STEP, starDensValue, profMat, horU, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, chooseNebulosaResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, mdPts, mdMat, hands, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, nebGrp, nebState, nebStarGeo, nebLayers, nebulosaInfo, updateNebulosa, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { COSMIC_SPEEDS, COSMIC_SPEED_IDS, COSMIC_SPEED_SCENES, chooseCosmicSpeed, cosmicDrift, cosmicSpeedInfo, chooseFinalDissolve, finalDissolveInfo, setBrightness, nudgeBrightness, setDensity, nudgeDensity, DENSITY_MIN, DENSITY_MAX, DENSITY_STEP, starDensValue, profMat, horU, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, chooseNebulosaResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, mdPts, mdMat, hands, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, nebGrp, nebState, nebStarGeo, nebLayers, nebulosaInfo, updateNebulosa, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

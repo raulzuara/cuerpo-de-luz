@@ -629,3 +629,32 @@ Implementar la hipótesis #1: **«Nebulosa que respira»**, opción aditiva (apa
 1. **Velocidad cósmica rápida (Quieto / Lento / Suave) en VR** en *Espacio profundo* y *Nebulosa lejana* (y persistida en *Mi favorito*).
 2. **Sentido de la oleada elegible** (cerca→lejos / lejos→cerca) o intensidad «sutil / plena» en *Nebulosa que respira*.
 3. **Micro-ajuste de temperatura de color estelar** (Neutro / Cálido / Profundo) en *Espacio profundo* para sesiones nocturnas de descanso visual.
+
+---
+
+## Ronda 19 · 2026-12-23 01:20 CET
+**Decisión**: Implementar **Velocidad cósmica (Quieto / Lento / Suave)** en VR, menú 2D, parámetros URL y *Mi favorito*, aplicada mediante un reloj de deriva integrado sin saltos de fase a las 5 vistas espaciales nuevas (`espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `nebulosa-lejana`), manteniendo 100 % intactas todas las vistas originales y con `'suave'` (1,0×) como valor por defecto.
+
+### Qué se ha cambiado (`main.js`, `index.html`)
+- **Integrador de deriva cósmica sin saltos de fase (`cosmicDrift`)**:
+  - Tres modos en `COSMIC_SPEEDS`: `'quieto'` (0,0×), `'lento'` (0,35×) y `'suave'` (1,0×, por defecto).
+  - `updateCosmicDrift(dt)` suaviza exponencialmente `cosmicDrift.speed` hacia el objetivo con τ = 1,0 s e integra `cosmicDrift.time += stepDt * cosmicDrift.speed`, garantizando monotonicidad estricta (`Δ ≥ 0`, cero saltos ni retrocesos visuales al cambiar de velocidad en VR) y detención exacta (`speed = 0`, `Δ = 0`) al estabilizarse en *Quieto*.
+  - En las 5 vistas espaciales (`updateProfundo`, `updateRespiracion`, `updateHorizonte`, `updateAurora`, `updateNebulosa`), `uTime` lee `cosmicDrift.time` (y el ritmo de estrellas fugaces en *Espacio profundo* y *Horizonte nocturno* se acopla a `cosmicDrift.speed`). El motor respiratorio C¹ (`respState`, háptica VR y modulación de *Respiración estelar*, *Aurora que respira* y *Nebulosa que respira*) sigue en su propio reloj para continuar respirando con normalidad incluso en *Quieto*.
+  - Las vistas originales (`negro`, `universo`, `blanco`, `tonos`, `expansion`, `llega`, `abierto`, `atravesar`, `orilla*`, `playa-16k`, `cosmos*`) permanecen intactas.
+- **UI (Menú VR 820×580 + Panel 2D) + URL + Mi favorito + Telemetría**:
+  - **Menú VR**: en *Espacio profundo* y *Horizonte nocturno* comparte fila con Densidad (`− · Densidad XX% · + · Quieto · Lento · Suave`, y=428); en *Respiración estelar*, *Aurora cósmica* y *Nebulosa lejana* añade fila propia `VELOCIDAD CÓSMICA · Quieto · Lento · Suave` (y=472, h=38) con pie de opciones compactado (y=518, h=48).
+  - **Panel 2D (`index.html` + `ui.sync`)**: nueva sección contextual `#sec-velocidad` (visible en las 5 vistas espaciales, oculta en el resto) junto a Densidad.
+  - **URL y Mi favorito**: soporta `?velocidad=quieto|lento|suave` (alias `?vel=...`); `FAV_STORE` guarda, restaura y muestra la velocidad en `formatFavoriteSummary()` (retrocompatible: favoritos antiguos sin `cosmicSpeed` cargan como `'suave'`).
+  - **Telemetría**: expuestos `COSMIC_SPEEDS`, `COSMIC_SPEED_IDS`, `COSMIC_SPEED_SCENES`, `chooseCosmicSpeed`, `cosmicDrift` y `cosmicSpeedInfo` en `window.__cuerpoLuz`.
+
+### Verificación (Playwright + Google Chrome headless, SwiftShader WebGL)
+- `node --check main.js && node --check realismo.js`: OK.
+- **0 `pageerror`, 0 `console.error`, `gl.getError() === 0`** en el barrido de las 8 vistas clave (`negro`, `universo`, `espacio-profundo`, `respiracion-estelar`, `horizonte-nocturno`, `aurora-cosmica`, `nebulosa-lejana`, `playa-16k`).
+- **Menú 2D (`#gear`) y Menú VR (`vrMenu.toggle()`)**: abren y cierran sin errores; **0 solapes y 0 botones fuera de 820×580** en las 7 configuraciones probadas (27–37 botones); pulsación verificada en 2D y VR (`vrMenu.press`).
+- **Transición `suave → lento → quieto`**: estrictamente monótona (`minDelta ≥ 0`), `cosmicDrift.speed → 0` y `Δ = 0` exacto al estabilizarse en *Quieto* en *Respiración estelar*, *Aurora* y *Nebulosa*, mientras el motor respiratorio continúa activo (`respPhaseDelta = +0,30` en 3 s; `respBreaths`, `aurBreaths` y `nebBreaths` oscilando).
+- **URL y Mi favorito**: `?velocidad=quieto` arranca en `speed = 0, driftTime = 0`; `?vel=lento` en `0,35`; *Mi favorito* guarda y restaura `'quieto'` tras recargar con `?preset=mi-favorito`; favorito antiguo sin `cosmicSpeed` sanea a `'suave'`.
+
+### Hipótesis de mayor valor para la Ronda 20
+1. **Selector de paleta cromática nocturna en vistas espaciales (Índigo / Esmeralda / Dorado tenue / Noche pura)**: permitir adaptar la temperatura de color de *Aurora cósmica*, *Nebulosa lejana* y *Horizonte nocturno* desde VR (por ejemplo, tonos más cálidos/bajo azul antes de dormir).
+2. **Transición de velocidad automática en *Disolución final***: al entrar en la ventana de disolución del temporizador, frenar suavemente la velocidad cósmica hacia *Quieto* junto con el cuerpo y el sonido para un silencio visual absoluto en el cierre.
+3. **Respiración guiada por voz suave opcional o tono de cuenco al cambio de fase** (inhalar / exhalar) en *Respiración estelar*, *Aurora* y *Nebulosa*, complementando la háptica VR cuando se practica con ojos semiabiertos o sin mandos.
