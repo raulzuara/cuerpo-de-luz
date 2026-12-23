@@ -734,3 +734,14 @@ Petición de Raúl: tres playas tropicales tipo Caribe, mejora de calidad, movim
 ### Siguiente ronda (5)
 - Opinión de Raúl en las gafas sobre nitidez, oleaje, brillo y volumen.
 - Si el peso del Mirador molesta en el Quest, probar calidad algo menor manteniendo el detalle.
+
+### Ronda 5 (24-12-2026)
+- **Peso**: las seis caras de cada playa se recodifican con MozJPEG (progresivo, optimización trellis) desde las mismas caras sin comprimir de la ronda 4 (HDR 16K tonemapeado + detalle), así que el contenido no cambia, solo la codificación. Amanecer en la arena y Terraza sobre el mar: MozJPEG q78. Mirador del océano: MozJPEG q45 (mantiene su tramado suave en el cielo). El previo 2048×1024 no cambia.
+- Peso 6 caras + previo: Amanecer 9,07 → 7,84 MB (−13,6 %); Terraza 9,88 → 8,77 MB (−11,3 %); Mirador 10,79 → 10,26 MB (−4,9 %).
+- Fidelidad frente a la cara sin comprimir (PSNR): Terraza y Mirador igual o algo mejor que en la ronda 4; Amanecer ≈0,2–0,3 dB por debajo, sin diferencia visible. Comparativas con zoom a 1× y 2× y cielos con contraste forzado: mismo detalle fino, sin bloques nuevos ni bandas. Resolución igual, memoria de textura en el Quest igual.
+- **Movimiento del agua y volumen**: sin cambios (Raúl aún no lo ha visto en las gafas).
+- **Sonido**: sin cambios. Revisados los tres bucles: empalme sin salto apreciable; «brisa» tiene algo de grave por debajo de 100 Hz (18 % de la energía), pero no se ecualiza hasta que Raúl lo escuche.
+- Verificación: capturas en Chrome headless antes/después en /workspace/vr-cuerpo-luz-work/caps5/ (cmp_render.jpg, zoom_render.jpg, zoom2x_render.jpg). Copia de la ronda 4 en /workspace/vr-cuerpo-luz-work/backup_r4/.
+### Siguiente ronda (6)
+- Opinión de Raúl en las gafas sobre nitidez, oleaje, brillo y volumen.
+- Caribe real: banco de pago (360Cities) o foto propia.
