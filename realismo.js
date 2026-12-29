@@ -54,6 +54,21 @@ export const PAISAJES_16K = [
   { slug: 'umhlanga_sunrise', name: 'Amanecer en la arena', cat: 'Playa', dir: 'assets/paisajes16k/umhlanga_sunrise/', prev: 'paisajes16k/umhlanga_sunrise/prev.jpg', aguaMask: 'assets/paisajes16k/umhlanga_sunrise/agua.jpg', agua: 'audio/agua/olas.mp3' },
   { slug: 'illovo_beach_balcony', name: 'Terraza sobre el mar', cat: 'Playa', dir: 'assets/paisajes16k/illovo_beach_balcony/', prev: 'paisajes16k/illovo_beach_balcony/prev.jpg', aguaMask: 'assets/paisajes16k/illovo_beach_balcony/agua.jpg', agua: 'audio/agua/brisa.mp3' },
   { slug: 'sundowner_overlook', name: 'Mirador del océano', cat: 'Costa', dir: 'assets/paisajes16k/sundowner_overlook/', prev: 'paisajes16k/sundowner_overlook/prev.jpg', aguaMask: 'assets/paisajes16k/sundowner_overlook/agua.jpg', agua: 'audio/agua/orilla.mp3' },
+  { slug: 'witsand_beach', name: 'Playa infinita', cat: 'Playa', dir: 'assets/paisajes16k/witsand_beach/', prev: 'paisajes16k/witsand_beach/prev.jpg' },
+  { slug: 'ingwe_beach_sunny', name: 'Dunas y nubes', cat: 'Playa', dir: 'assets/paisajes16k/ingwe_beach_sunny/', prev: 'paisajes16k/ingwe_beach_sunny/prev.jpg' },
+  { slug: 'fransmanshoek_hill', name: 'Cabo del océano', cat: 'Costa', dir: 'assets/paisajes16k/fransmanshoek_hill/', prev: 'paisajes16k/fransmanshoek_hill/prev.jpg' },
+  { slug: 'qwantani_sunset', name: 'Lago al atardecer', cat: 'Lago', dir: 'assets/paisajes16k/qwantani_sunset/', prev: 'paisajes16k/qwantani_sunset/prev.jpg' },
+  { slug: 'bloem_field_sunrise', name: 'Llanura al alba', cat: 'Llanura', dir: 'assets/paisajes16k/bloem_field_sunrise/', prev: 'paisajes16k/bloem_field_sunrise/prev.jpg' },
+  { slug: 'drakensberg_solitary_mountain', name: 'Meseta de montaña', cat: 'Montaña', dir: 'assets/paisajes16k/drakensberg_solitary_mountain/', prev: 'paisajes16k/drakensberg_solitary_mountain/prev.jpg' },
+  { slug: 'aarfontein_broken_dam', name: 'Salar luminoso', cat: 'Salar', dir: 'assets/paisajes16k/aarfontein_broken_dam/', prev: 'paisajes16k/aarfontein_broken_dam/prev.jpg' },
+  { slug: 'passendorf_snow', name: 'Llanura nevada', cat: 'Nieve', dir: 'assets/paisajes16k/passendorf_snow/', prev: 'paisajes16k/passendorf_snow/prev.jpg' },
+];
+
+export const VIDEOS_360 = [
+  { slug: 'playa_turquesa', name: 'Playa turquesa', cat: 'Playa', src: 'assets/videos360/playa_turquesa.webm', prev: 'assets/videos360/playa_turquesa.jpg', res: '5760×2880', hasAudio: true,  desc: '5.7K · mar caribeño con sonido real' },
+  { slug: 'costa_nordica',  name: 'Costa nórdica',  cat: 'Costa', src: 'assets/videos360/costa_nordica.mp4',   prev: 'assets/videos360/costa_nordica.jpg',  res: '3840×1920', hasAudio: true,  desc: '4K · orilla nórdica con sonido real' },
+  { slug: 'playa_cielo',    name: 'Playa y cielo',  cat: 'Playa', src: 'assets/videos360/playa_cielo.mp4',     prev: 'assets/videos360/playa_cielo.jpg',    res: '3840×1920', hasAudio: false, desc: '4K · nubes y sol sobre la playa' },
+  { slug: 'lago_bled',      name: 'Lago Bled',      cat: 'Lago',  src: 'assets/videos360/lago_bled.mp4',       prev: 'assets/videos360/lago_bled.jpg',      res: '3840×1920', hasAudio: false, desc: '4K · lago alpino en calma' },
 ];
 
 export function initRealismo(ctx) {
@@ -821,15 +836,210 @@ void main(){
     }
   }
 
+  /* ------------------------------------------------ BANCO VÍDEOS 360° (cámara fija, carga bajo demanda) */
+  const VIDEOS_BY_SLUG = Object.fromEntries(VIDEOS_360.map((v) => [v.slug, v]));
+  function getVideoEntry(sceneId) {
+    if (typeof sceneId === 'string' && sceneId.startsWith('video:')) {
+      return VIDEOS_BY_SLUG[sceneId.slice(6)] || null;
+    }
+    return null;
+  }
+
+  const vid360 = {
+    vis: 0, requested: false, activeSlug: null, activeName: '', activeRes: '',
+    prev: 0, ready: 0, playing: 0, fade: 0, mutedFallback: false,
+    videoEl: null, videoTex: null, prevTex: null,
+    loadToken: 0, disposedCount: 0,
+  };
+  const uV360Prev = { value: null };
+  const uV360Vid = { value: null };
+  const uV360PrevOk = { value: 0 };
+  const uV360Fade = { value: 0 };
+  const uV360Alpha = { value: 0 };
+
+  function disposeVideo360() {
+    if (vid360.videoEl) {
+      try {
+        vid360.videoEl.pause();
+        vid360.videoEl.removeAttribute('src');
+        vid360.videoEl.load();
+      } catch (_) {}
+      vid360.videoEl = null;
+    }
+    if (vid360.videoTex) {
+      try { vid360.videoTex.dispose(); } catch (_) {}
+      vid360.videoTex = null;
+      vid360.disposedCount++;
+    }
+    if (vid360.prevTex) {
+      try { vid360.prevTex.dispose(); } catch (_) {}
+      vid360.prevTex = null;
+    }
+    uV360Vid.value = null;
+    uV360Prev.value = null;
+    uV360PrevOk.value = 0;
+    uV360Fade.value = 0;
+    vid360.prev = 0;
+    vid360.ready = 0;
+    vid360.playing = 0;
+    vid360.fade = 0;
+    vid360.mutedFallback = false;
+  }
+
+  function syncVideoAudio() {
+    const v = vid360.videoEl;
+    if (!v) return;
+    const entry = getVideoEntry(prefs.scene);
+    const wantAudio = !!(entry && entry.hasAudio && prefs.sound !== false);
+    if (!wantAudio) {
+      v.muted = true;
+      v.volume = 0;
+    } else if (!vid360.mutedFallback) {
+      v.muted = false;
+      v.volume = Math.min(1, Math.max(0, (Number.isFinite(prefs.volume) ? prefs.volume * 2.2 : 0.45) * vid360.vis));
+    }
+  }
+
+  function tryUnmuteVideoOnGesture() {
+    if (!vid360.videoEl || !vid360.mutedFallback) return;
+    const entry = getVideoEntry(prefs.scene);
+    if (!entry || !entry.hasAudio || prefs.sound === false) return;
+    vid360.mutedFallback = false;
+    syncVideoAudio();
+    try { vid360.videoEl.play().catch(() => {}); } catch (_) {}
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', tryUnmuteVideoOnGesture, { passive: true });
+    window.addEventListener('keydown', tryUnmuteVideoOnGesture, { passive: true });
+  }
+
+  function loadVideo360(entry) {
+    if (!entry) return;
+    if (vid360.activeSlug === entry.slug && vid360.requested) return;
+    const tok = ++vid360.loadToken;
+    disposeVideo360();
+    vid360.requested = true;
+    vid360.activeSlug = entry.slug;
+    vid360.activeName = entry.name;
+    vid360.activeRes = entry.res || '';
+
+    if (entry.prev) {
+      loader.load(entry.prev, (t) => {
+        if (tok !== vid360.loadToken) { try { t.dispose(); } catch (_) {} return; }
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.ClampToEdgeWrapping;
+        t.minFilter = THREE.LinearFilter;
+        t.magFilter = THREE.LinearFilter;
+        vid360.prevTex = t;
+        uV360Prev.value = t;
+        uV360PrevOk.value = 1;
+        vid360.prev = 1;
+      });
+    }
+
+    const v = document.createElement('video');
+    v.crossOrigin = 'anonymous';
+    v.loop = true;
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.setAttribute('webkit-playsinline', '');
+    v.preload = 'auto';
+    const wantAudio = !!(entry.hasAudio && prefs.sound !== false);
+    v.muted = !wantAudio;
+    v.volume = wantAudio ? Math.min(1, Math.max(0, Number.isFinite(prefs.volume) ? prefs.volume * 2.2 : 0.45)) : 0;
+    v.src = entry.src;
+    vid360.videoEl = v;
+
+    const vtex = new THREE.VideoTexture(v);
+    vtex.colorSpace = THREE.SRGBColorSpace;
+    vtex.wrapS = THREE.RepeatWrapping;
+    vtex.wrapT = THREE.ClampToEdgeWrapping;
+    vtex.minFilter = THREE.LinearFilter;
+    vtex.magFilter = THREE.LinearFilter;
+    vtex.generateMipmaps = false;
+    vid360.videoTex = vtex;
+    uV360Vid.value = vtex;
+
+    const markReady = () => {
+      if (tok !== vid360.loadToken) return;
+      vid360.ready = 1;
+      if (onP16Ready) onP16Ready();
+    };
+    v.addEventListener('canplay', markReady, { once: true });
+    v.addEventListener('playing', () => {
+      if (tok !== vid360.loadToken) return;
+      vid360.ready = 1;
+      vid360.playing = 1;
+      if (onP16Ready) onP16Ready();
+    });
+    v.addEventListener('error', () => {
+      if (tok !== vid360.loadToken) return;
+      console.warn('[realismo] error cargando vídeo 360', entry.src);
+    });
+
+    const p = v.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        if (tok !== vid360.loadToken) return;
+        vid360.mutedFallback = true;
+        v.muted = true;
+        v.play().catch(() => {});
+      });
+    }
+  }
+
+  const videoDome = new THREE.Mesh(new THREE.SphereGeometry(165, 64, 32), new THREE.ShaderMaterial({
+    uniforms: {
+      uPrev: uV360Prev,
+      uVid: uV360Vid,
+      uPrevOk: uV360PrevOk,
+      uFade: uV360Fade,
+      uAlpha: uV360Alpha,
+      uBright: { value: 1 },
+    },
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'precision highp float;\nvarying vec3 vD;\nuniform sampler2D uPrev;\nuniform sampler2D uVid;\nuniform float uPrevOk, uFade, uAlpha, uBright;\n' + GL_COMMON + '\nvoid main(){\n  vec2 uv = eqUV(normalize(vD));\n  vec3 cPrev = uPrevOk > 0.5 ? texture2D(uPrev, uv).rgb : vec3(0.0);\n  vec3 cVid = uFade > 0.001 ? texture2D(uVid, uv).rgb : cPrev;\n  vec3 col = mix(cPrev, cVid, uFade) * uBright;\n  float ready = max(uPrevOk, uFade);\n  float a = uAlpha * ready;\n  if (a < 0.01) discard;\n  gl_FragColor = vec4(col * a, a);\n}',
+    side: THREE.BackSide, depthTest: false, ...PREMUL,
+  }));
+  videoDome.renderOrder = -97; videoDome.frustumCulled = false; videoDome.visible = false; scene.add(videoDome);
+
+  function updateVideo360(dt) {
+    const entry = getVideoEntry(prefs.scene);
+    const want = !!entry;
+    if (want) {
+      loadVideo360(entry);
+      syncVideoAudio();
+    }
+    vid360.vis += ((want ? 1 : 0) - vid360.vis) * (1 - Math.exp(-dt / 0.85));
+    if (vid360.ready) vid360.fade = Math.min(1, vid360.fade + dt / 0.55);
+    uV360Fade.value = vid360.fade * vid360.fade * (3 - 2 * vid360.fade);
+    uV360Alpha.value = vid360.vis;
+    videoDome.material.uniforms.uBright.value = Math.min(1.4, Math.max(0.4, Number.isFinite(prefs.brightness) ? prefs.brightness : 1));
+    videoDome.visible = vid360.vis > 0.02 && (vid360.prev === 1 || vid360.ready === 1);
+    if (videoDome.visible) {
+      videoDome.position.copy(head);
+      videoDome.rotation.set(0, 0, 0);
+    } else if (!want && vid360.requested && vid360.vis <= 0.02) {
+      vid360.loadToken++;
+      disposeVideo360();
+      vid360.requested = false;
+      vid360.activeSlug = null;
+      vid360.activeName = '';
+      vid360.activeRes = '';
+    }
+  }
+
   let fov = -1;
   function update(dt, time) {
     const rtA = updateOrillaReal(dt, time);
     const rtB = updateCosmos(dt, time);
     updatePlaya16k(dt, time);
+    updateVideo360(dt, time);
     // en los modos de rayos, foveación fija (alivia los bordes en el Quest); si no, como siempre (0)
     const want = (rtA || rtB) ? 1 : 0;
     if (renderer.xr.isPresenting && want !== fov) { renderer.xr.setFoveation(want); fov = want; }
     if (!renderer.xr.isPresenting) fov = -1;
   }
-  return { update, cos, oriR, p16, uReady, parts: { skyDome, realPlane, rtDome, starSky, bh, nebVol, earth, moon, jup, dust, playaDome } };
+  return { update, cos, oriR, p16, vid360, uReady, parts: { skyDome, realPlane, rtDome, starSky, bh, nebVol, earth, moon, jup, dust, playaDome, videoDome } };
 }

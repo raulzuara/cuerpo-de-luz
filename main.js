@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import GUION_RELOJ from './guion-visual.js';
 import GUION_SANACION from './guion-sanacion.js';
 import GUION_COSICO from './guion-cosmico.js';
-import { initRealismo, PAISAJES_16K } from './realismo.js';
+import { initRealismo, PAISAJES_16K, VIDEOS_360 } from './realismo.js';
 
 const params = new URLSearchParams(location.search);
 
@@ -12,11 +12,14 @@ const STORE = 'cuerpo-de-luz';
 const SPEED = { lento: 0.4, medio: 1, rapido: 1.8 };
 const SCENES = ['negro', 'universo', 'espacio-profundo', 'respiracion-estelar', 'horizonte-nocturno', 'aurora-cosmica', 'nebulosa-lejana', 'blanco', 'tonos', 'expansion', 'llega', 'abierto', 'atravesar', 'orilla', 'orilla-real', 'orilla-rt', 'playa-16k', 'cosmos-real', 'cosmos-rt'];
 for (const _p of PAISAJES_16K) SCENES.push('paisaje:' + _p.slug);
+for (const _v of VIDEOS_360) SCENES.push('video:' + _v.slug);
 const isPaisaje16k = (id) => id === 'playa-16k' || (typeof id === 'string' && id.startsWith('paisaje:'));
+const isVideo360 = (id) => typeof id === 'string' && id.startsWith('video:');
 const ORI_IDS = ['orilla', 'orilla-real', 'orilla-rt'], COS_IDS = ['cosmos-real', 'cosmos-rt'];
 const isOri = (id) => ORI_IDS.includes(id), isCos = (id) => COS_IDS.includes(id);
 const SCENE_NAMES = { negro: 'Negro', universo: 'Universo', 'espacio-profundo': 'Espacio profundo', 'respiracion-estelar': 'Respiración estelar', 'horizonte-nocturno': 'Horizonte nocturno', 'aurora-cosmica': 'Aurora cósmica', 'nebulosa-lejana': 'Nebulosa lejana', blanco: 'Blanco infinito', tonos: 'Tonos suaves', expansion: 'Universo en expansión', llega: 'Universo que llega', abierto: 'Disolución en lo abierto', atravesar: 'Atravesar y ser el lugar', orilla: 'Orilla de partículas', 'orilla-real': 'Orilla realista (HDRI)', 'orilla-rt': 'Orilla · trazado de rayos (experimental)', 'playa-16k': 'Playa 16K', 'cosmos-real': 'Cosmos real', 'cosmos-rt': 'Cosmos · trazado de rayos (experimental)' };
 for (const _p of PAISAJES_16K) SCENE_NAMES['paisaje:' + _p.slug] = _p.name;
+for (const _v of VIDEOS_360) SCENE_NAMES['video:' + _v.slug] = _v.name;
 const FRASES_DEFAULT = 'Soy luz\nRespiro en calma\nEl cuerpo se abre\nEstoy presente\nLa luz me recorre\nTodo se suaviza\nInspiro y suelto\nHay espacio en mí\nLa mente se calla\nBrillo en silencio\nEl aire me sostiene\nMe disuelvo en la calma';
 function parseFrases(txt) { return String(txt || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean); }
 const COLOR_IDS = ['estilo', 'azul', 'violeta', 'rosa', 'dorado', 'agua', 'blanco'];
@@ -63,6 +66,8 @@ else if (fondo === 'orilla-realista' || fondo === 'orilla-hdri' || fondo === 'ma
 else if (fondo === 'playa-16k' || fondo === 'playa16k' || fondo === 'playa-real' || fondo === 'playa') prefs.scene = 'playa-16k';
 else if (fondo && fondo.startsWith('paisaje:') && SCENES.includes(fondo)) prefs.scene = fondo;
 else if (fondo && SCENES.includes('paisaje:' + fondo)) prefs.scene = 'paisaje:' + fondo;
+else if (fondo && fondo.startsWith('video:') && SCENES.includes(fondo)) prefs.scene = fondo;
+else if (fondo && SCENES.includes('video:' + fondo)) prefs.scene = 'video:' + fondo;
 else if (fondo === 'orilla-rayos' || fondo === 'mar-rt') prefs.scene = 'orilla-rt';
 else if (fondo === 'cosmos' || fondo === 'cosmos-realista') prefs.scene = 'cosmos-real';
 else if (fondo === 'cosmos-rayos' || fondo === 'agujero-negro') prefs.scene = 'cosmos-rt';
@@ -575,7 +580,7 @@ function sceneTargets(id, time) {
     T.acc.setRGB(0.03 * q + 0.006 * r, 0.025 * q + 0.003 * r, 0.04 * q + 0.012 * r);
     const w = clamp((p - 0.35) / 0.55, 0, 1);
     T.star = w * w * (3 - 2 * w); T.light = 0; T.dust = 0.22 * q; T.expand = 0;
-  } else if (isPaisaje16k(id)) {
+  } else if (isPaisaje16k(id) || isVideo360(id)) {
     T.top.setRGB(0.08, 0.16, 0.28); T.mid.setRGB(0.20, 0.26, 0.34); T.bot.setRGB(0.18, 0.16, 0.14);
     T.acc.setRGB(0, 0, 0); T.star = 0; T.light = 0; T.dust = 0; T.expand = 0;
   } else if (id === 'blanco') {
@@ -3811,7 +3816,7 @@ function update(dt, time) {
     handMat.uniforms.uAlpha.value = hA * gHm * mdA * atA; handMatM.uniforms.uAlpha.value = hA * gPw * mdA * atA; }
   dustMat.uniforms.uAlpha.value = 0.42 * cur.dust * env.dust * br * pf * gDm;
   updateTorso(ex, pf * ori.body, br);
-  const isPlayaPure = isPaisaje16k(prefs.scene);
+  const isPlayaPure = isPaisaje16k(prefs.scene) || isVideo360(prefs.scene);
   handPts.visible = corePts.visible = dustPts.visible = !isPlayaPure;
   if (prefs.scene === 'universo' || prefs.scene === 'espacio-profundo' || prefs.scene === 'respiracion-estelar' || prefs.scene === 'horizonte-nocturno' || prefs.scene === 'aurora-cosmica' || prefs.scene === 'nebulosa-lejana') { bodyPts.visible = bodyPtsM.visible = false; torso.visible = torsoM.visible = false; } // Universo / Espacio profundo: sin silueta de torso y brazos (las manos se mantienen)
   if (isPlayaPure) { bodyPts.visible = bodyPtsM.visible = torso.visible = torsoM.visible = handPts.visible = handPtsM.visible = corePts.visible = corePtsM.visible = dustPts.visible = false; }
@@ -5106,15 +5111,17 @@ const vrMenu = (() => {
       ? ('Sesión · ' + sessionTimer.formatted)
       : sessionTimer.phase === 'completed' ? '✓ Sesión' : 'Sesión';
     if (gOn) {
-      button(36, 122, 181, 54, 'Guía', { sel: tab === 'guia', fs: 19, act: () => { tab = 'guia'; need = true; } });
-      button(225, 122, 181, 54, 'Espacio', { sel: tab === 'espacio', fs: 19, act: () => { tab = 'espacio'; need = true; } });
-      button(414, 122, 181, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 18, act: () => { tab = 'paisajes'; need = true; } });
-      button(603, 122, 181, 54, sesLabel, { sel: tab === 'sesion', fs: 17, act: () => { tab = 'sesion'; need = true; } });
+      button(36, 122, 144, 54, 'Guía', { sel: tab === 'guia', fs: 18, act: () => { tab = 'guia'; need = true; } });
+      button(187, 122, 144, 54, 'Espacio', { sel: tab === 'espacio', fs: 18, act: () => { tab = 'espacio'; need = true; } });
+      button(338, 122, 144, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 16, act: () => { tab = 'paisajes'; need = true; } });
+      button(489, 122, 144, 54, 'Vídeos', { sel: tab === 'videos', fs: 18, act: () => { tab = 'videos'; need = true; } });
+      button(640, 122, 144, 54, sesLabel, { sel: tab === 'sesion', fs: 16, act: () => { tab = 'sesion'; need = true; } });
     } else {
-      button(36, 122, 181, 54, 'Espacio', { sel: tab === 'espacio', fs: 19, act: () => { tab = 'espacio'; need = true; } });
-      button(225, 122, 181, 54, 'Energía', { sel: tab === 'energia', fs: 19, act: () => { tab = 'energia'; need = true; } });
-      button(414, 122, 181, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 18, act: () => { tab = 'paisajes'; need = true; } });
-      button(603, 122, 181, 54, sesLabel, { sel: tab === 'sesion', fs: 17, act: () => { tab = 'sesion'; need = true; } });
+      button(36, 122, 144, 54, 'Espacio', { sel: tab === 'espacio', fs: 18, act: () => { tab = 'espacio'; need = true; } });
+      button(187, 122, 144, 54, 'Energía', { sel: tab === 'energia', fs: 18, act: () => { tab = 'energia'; need = true; } });
+      button(338, 122, 144, 54, 'Paisajes 16K', { sel: tab === 'paisajes', fs: 16, act: () => { tab = 'paisajes'; need = true; } });
+      button(489, 122, 144, 54, 'Vídeos', { sel: tab === 'videos', fs: 18, act: () => { tab = 'videos'; need = true; } });
+      button(640, 122, 144, 54, sesLabel, { sel: tab === 'sesion', fs: 16, act: () => { tab = 'sesion'; need = true; } });
     }
     if (tab === 'guia') {
       const st = guided.state;
@@ -5220,9 +5227,17 @@ const vrMenu = (() => {
       button(414, optY, 181, optH, (prefs.membrana ? '✓ ' : '') + 'La membrana', { sel: prefs.membrana, small: true, fs: 15, act: () => chooseMembrana(!prefs.membrana) });
       button(603, optY, 181, optH, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
     } else if (tab === 'paisajes') {
-      PAISAJES_16K.forEach((p, k) => {
+      const PER_PAGE = 15;
+      const pages = Math.max(1, Math.ceil(PAISAJES_16K.length / PER_PAGE));
+      if (typeof draw.pPage !== 'number') {
+        const activeIdx = PAISAJES_16K.findIndex((p) => prefs.scene === 'paisaje:' + p.slug || (p.slug === 'secluded_beach' && prefs.scene === 'playa-16k'));
+        draw.pPage = activeIdx >= 0 ? Math.floor(activeIdx / PER_PAGE) : 0;
+      }
+      draw.pPage = Math.max(0, Math.min(pages - 1, draw.pPage));
+      const slice = PAISAJES_16K.slice(draw.pPage * PER_PAGE, (draw.pPage + 1) * PER_PAGE);
+      slice.forEach((p, k) => {
         const col = k % 3, row = Math.floor(k / 3);
-        const x = 36 + col * 252, y = 186 + row * 52;
+        const x = 36 + col * 252, y = 186 + row * 54;
         const active = prefs.scene === 'paisaje:' + p.slug || (p.slug === 'secluded_beach' && prefs.scene === 'playa-16k');
         button(x, y, 244, 48, (active ? '✓ ' : '') + p.name, { sel: active, small: true, fs: 15, act: () => chooseScene('paisaje:' + p.slug) });
       });
@@ -5230,9 +5245,28 @@ const vrMenu = (() => {
       const stLabel = (p16St && p16St.activeSlug)
         ? (p16St.hi ? ('Activo: ' + p16St.activeName + ' · 16K listo') : ('Cargando ' + p16St.activeName + ' en 16K…'))
         : PAISAJES_16K.length + ' paisajes soleados en 16K reales (foto 360° pura)';
-      text(stLabel, 38, 534, '600 16px system-ui, sans-serif', 'rgba(220,235,255,0.82)');
-      text('Toca cualquiera para entrar · Poly Haven CC0', 38, 558, '500 13px system-ui, sans-serif', 'rgba(180,200,240,0.58)');
-      button(603, 502, 181, 60, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
+      text(stLabel, 38, 484, '600 15px system-ui, sans-serif', 'rgba(220,235,255,0.82)');
+      text('Toca cualquiera para entrar · Poly Haven CC0', 38, 506, '500 13px system-ui, sans-serif', 'rgba(180,200,240,0.58)');
+      if (pages > 1) {
+        button(36, 518, 128, 46, '◀ Anterior', { small: true, fs: 15, act: () => { draw.pPage = (draw.pPage - 1 + pages) % pages; need = true; } });
+        text('Página ' + (draw.pPage + 1) + ' / ' + pages, 232, 546, '600 15px system-ui, sans-serif', 'rgba(220,235,255,0.8)', 'center');
+        button(300, 518, 128, 46, 'Siguiente ▶', { small: true, fs: 15, act: () => { draw.pPage = (draw.pPage + 1) % pages; need = true; } });
+      }
+      button(603, 508, 181, 56, (prefs.paisajeCosmico ? '✓ ' : '') + 'Paisaje cósmico', { sel: prefs.paisajeCosmico, small: true, fs: 14, act: () => choosePaisaje(!prefs.paisajeCosmico) });
+    } else if (tab === 'videos') {
+      text('VÍDEOS 360° DE NATURALEZA · CÁMARA FIJA', 38, 200, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.65)');
+      VIDEOS_360.forEach((v, k) => {
+        const col = k % 2, row = Math.floor(k / 2);
+        const x = 36 + col * 378, y = 216 + row * 116;
+        const active = prefs.scene === 'video:' + v.slug;
+        button(x, y, 370, 104, (active ? '✓ ' : '') + v.name, { sel: active, fs: 21, sub: v.desc, subFs: 13, act: () => chooseScene('video:' + v.slug) });
+      });
+      const vSt = realismo && realismo.vid360;
+      const vLabel = (vSt && vSt.activeSlug)
+        ? (vSt.playing ? ('Reproduciendo: ' + vSt.activeName + ' · ' + vSt.activeRes) : ('Cargando vídeo: ' + vSt.activeName + '…'))
+        : VIDEOS_360.length + ' vídeos 360° reales en bucle suave · sin movimiento de cámara';
+      text(vLabel, 38, 488, '600 16px system-ui, sans-serif', 'rgba(220,235,255,0.85)');
+      text('Toca cualquiera para entrar · Licencias CC BY 3.0', 38, 514, '500 13px system-ui, sans-serif', 'rgba(180,200,240,0.58)');
     } else if (tab === 'sesion') {
       const st = sessionTimer.phase;
       text('SESIONES RÁPIDAS · 1 TOQUE', 38, 186, '600 13px system-ui, sans-serif', 'rgba(200,215,255,0.62)');
@@ -5635,6 +5669,8 @@ const ui = (() => {
     setPressed(document.getElementById('opt-scene'), 'data-scene', prefs.scene);
     const optP = document.getElementById('opt-paisajes');
     if (optP) setPressed(optP, 'data-scene', prefs.scene === 'playa-16k' ? 'paisaje:secluded_beach' : prefs.scene);
+    const optV = document.getElementById('opt-videos');
+    if (optV) setPressed(optV, 'data-scene', prefs.scene);
     setPressed(document.getElementById('opt-frases'), 'data-frases', prefs.frasesOn ? 'on' : 'off');
     setPressed($('opt-manos'), 'data-manos', prefs.manosDeshacer ? 'on' : 'off');
     setPressed($('opt-guia'), 'data-guia', prefs.guia);
@@ -5766,6 +5802,10 @@ const ui = (() => {
   });
   const optPaisajesEl = document.getElementById('opt-paisajes');
   if (optPaisajesEl) optPaisajesEl.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-scene]'); if (b) chooseScene(b.getAttribute('data-scene'));
+  });
+  const optVideosEl = document.getElementById('opt-videos');
+  if (optVideosEl) optVideosEl.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-scene]'); if (b) chooseScene(b.getAttribute('data-scene'));
   });
   document.getElementById('opt-frases').addEventListener('click', (e) => {
@@ -5901,4 +5941,4 @@ checkXR();
 }
 renderer.setAnimationLoop(frame);
 
-window.__cuerpoLuz = { COSMIC_SPEEDS, COSMIC_SPEED_IDS, COSMIC_SPEED_SCENES, chooseCosmicSpeed, cosmicDrift, cosmicSpeedInfo, chooseFinalDissolve, finalDissolveInfo, setBrightness, nudgeBrightness, setDensity, nudgeDensity, DENSITY_MIN, DENSITY_MAX, DENSITY_STEP, starDensValue, profMat, horU, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, chooseNebulosaResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, mdPts, mdMat, hands, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, nebGrp, nebState, nebStarGeo, nebLayers, nebulosaInfo, updateNebulosa, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };
+window.__cuerpoLuz = { VIDEOS_360, PAISAJES_16K, realismo, COSMIC_SPEEDS, COSMIC_SPEED_IDS, COSMIC_SPEED_SCENES, chooseCosmicSpeed, cosmicDrift, cosmicSpeedInfo, chooseFinalDissolve, finalDissolveInfo, setBrightness, nudgeBrightness, setDensity, nudgeDensity, DENSITY_MIN, DENSITY_MAX, DENSITY_STEP, starDensValue, profMat, horU, setVolume, nudgeVolume, SESSION_PRESETS, FAVORITE_PRESET_ID, saveFavoritePreset, clearFavoritePreset, get favoritePreset() { return favoritePreset; }, applySessionPreset, get activePreset() { return activePreset; }, setBodyPresence, bodyPresence, BODY_PRESENCE_MODES, CH, gb, head, handP, chestSmooth, guided, GS, GUION, simulate, chooseMeditation, mmss, update, setState, scene, vrMenu, env, orbit, chooseScene, chooseSound, choosePaisaje, chooseRespRitmo, chooseRespHaptica, chooseAuroraResp, chooseNebulosaResp, RESP_RHYTHMS, setSessionTimer, sessionTimer, SESSION_TIMER_MINS, chooseFrases, chooseColor, chooseTrunk, chooseMode, get frases() { return frases; }, abierto, atr, md, mdPts, mdMat, hands, cosmoGrp, respGrp, respState, respStarGeo, horGrp, horState, horStarGeo, aurGrp, aurState, aurStarGeo, aurCurtains, auroraInfo, updateAurora, nebGrp, nebState, nebStarGeo, nebLayers, nebulosaInfo, updateNebulosa, chooseGuia, chooseManos, chooseAtravesarVar, chooseMembrana, ori, mem, llegaPts, profundoGrp, realismo, loadGuion, params, STATES, prefs, ui, audio, clock, renderer, camera, get quality() { return quality; } };

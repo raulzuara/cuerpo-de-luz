@@ -108,3 +108,21 @@ Alias de URL: `orilla-hdri`, `orilla-realista`, `orilla-rayos`, `cosmos`, `cosmo
 - Luna: NASA SVS, *CGI Moon Kit* (datos LRO; dominio público).
 - Júpiter: NASA/JPL/Space Science Institute, mapa de Cassini PIA07782 (dominio público).
 - Nebulosas: «Pilares de la Creación» y «Mystic Mountain» (Carina), NASA, ESA y Hubble Heritage Team / Hubble 20th Anniversary Team (STScI/AURA).
+
+### Nuevos paisajes 16K de espaciosidad (Poly Haven · CC0)
+Convertidos desde HDR 16K reales (fuentes 24K–30K) a cubemap 6×4096 + vista previa:
+- **Playa infinita** (`?fondo=paisaje:witsand_beach`) — *Witsand Beach*, Poly Haven (CC0).
+- **Dunas y nubes** (`?fondo=paisaje:ingwe_beach_sunny`) — *Ingwe Beach Sunny*, Poly Haven (CC0).
+- **Cabo del océano** (`?fondo=paisaje:fransmanshoek_hill`) — *Fransmanshoek Hill*, Poly Haven (CC0).
+- **Lago al atardecer** (`?fondo=paisaje:qwantani_sunset`) — *Qwantani Sunset*, Poly Haven (CC0).
+- **Llanura al alba** (`?fondo=paisaje:bloem_field_sunrise`) — *Bloem Field Sunrise*, Poly Haven (CC0).
+- **Meseta de montaña** (`?fondo=paisaje:drakensberg_solitary_mountain`) — *Drakensberg Solitary Mountain*, Poly Haven (CC0).
+- **Salar luminoso** (`?fondo=paisaje:aarfontein_broken_dam`) — *Aarfontein Broken Dam*, Poly Haven (CC0).
+- **Llanura nevada** (`?fondo=paisaje:passendorf_snow`) — *Passendorf Snow*, Poly Haven (CC0).
+
+### Vídeos 360° de espaciosidad con cámara fija (CC BY 3.0)
+Todos en bucle continuo con fundido suave en la costura, cargados bajo demanda y liberados al cambiar:
+- **Playa turquesa** (`?fondo=video:playa_turquesa`, 5760×2880 VP9 + sonido real de mar) — *Turks and Caicos in VR ~ COMO Parrot Cay Moment of Zen ~ ASMR in 8k 360º Virtual Reality* por Luxury Travel VR (https://www.youtube.com/watch?v=IRO6oqGrq8Y), licencia CC BY 3.0.
+- **Costa nórdica** (`?fondo=video:costa_nordica`, 3840×1920 H.264 + sonido real de costa) — *VR Nature, Sounds of Nature - Scandinavia 1 - 360º 4K* por DiVa.Scenes (https://www.youtube.com/watch?v=CPJ7eiB9eFk), licencia CC BY 3.0.
+- **Playa y cielo** (`?fondo=video:playa_cielo`, 3840×1920 H.264, timelapse silencioso) — *3D 360 4K Motion TIme-lapse - Oceanside Beach* por 2FILMZ Studios, Wikimedia Commons (https://commons.wikimedia.org/wiki/File:3D_360_4K_Motion_TIme-lapse_-_Oceanside_Beach.webm), licencia CC BY 3.0.
+- **Lago Bled** (`?fondo=video:lago_bled`, 3840×1920 H.264, timelapse ralentizado silencioso) — *Video 360°. Timelapse. Bled Lake in Slovenia.* por Fabio Casati, Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Video_360%C2%B0._Timelapse._Bled_Lake_in_Slovenia..webm), licencia CC BY 3.0.
